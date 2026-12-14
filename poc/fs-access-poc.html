@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Process Studio – File System Access PoC</title>
+<style>
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; font-size: 14px; color: #1f2328; background: #f6f7f9; }
+  main { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0; }
+  p { line-height: 1.5; }
+  .muted { color: #5b6270; }
+  .card { background: #fff; border: 1px solid #e3e5ea; border-radius: 10px; padding: 16px; margin: 12px 0; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .check { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: start; }
+  .status { font-weight: 600; padding: 2px 10px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+  .s-none { background: #f1f3f5; color: #5b6270; }
+  .s-pass { background: #dcfce7; color: #14532d; }
+  .s-fail { background: #fee2e2; color: #7f1d1d; }
+  .s-info { background: #e0f2fe; color: #0c4a6e; }
+  .detail { grid-column: 1 / -1; font-family: Consolas, monospace; font-size: 12.5px; white-space: pre-wrap; background: #f8f9fb; border-radius: 6px; padding: 8px 10px; margin: 0; }
+  .detail:empty { display: none; }
+  button { font: inherit; height: 34px; padding: 0 14px; border: 1px solid #d0d4db; border-radius: 6px; background: #fff; color: #1f2328; cursor: pointer; }
+  button.primary { background: #0f766e; border-color: #0f766e; color: #fff; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  select, input[type=text] { font: inherit; height: 34px; padding: 0 8px; border: 1px solid #d0d4db; border-radius: 6px; background: #fff; }
+  textarea { width: 100%; box-sizing: border-box; font-family: Consolas, monospace; font-size: 12.5px; min-height: 220px; border: 1px solid #d0d4db; border-radius: 6px; padding: 8px; }
+  .ask { margin-top: 10px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 10px 12px; }
+  .ask button { height: 30px; font-size: 13px; }
+  .hint { background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12; border-radius: 8px; padding: 10px 12px; line-height: 1.5; }
+  ol.steps { margin: 6px 0 0; padding-left: 20px; line-height: 1.6; }
+  code { font-family: Consolas, monospace; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Process Studio – File System Access PoC</h1>
+  <p class="muted">Checks whether this browser, under the company's policies, lets a page opened from disk open a folder, save into it and remember it. Nothing is sent anywhere: this page has no network access. Version 5, 2026-12-14.</p>
+
+  <div class="card">
+    <h2>Before you start</h2>
+    <ol class="steps">
+      <li>Put this file in the location you want to test (local disk, OneDrive folder, synced Teams/SharePoint library) and open it from there by double-click, in Edge or Chrome.</li>
+      <li>Choose that location below. Results are kept per browser and location, also after a reload.</li>
+      <li>Run the checks from top to bottom, <strong>all of them even if one fails</strong>: 5 and 6 do not depend on 2. For check 2, create a new empty folder for the test (for example <code>Documents\ps-test</code>) and pick that, not Documents, Desktop or your user folder itself. For check 4, also close the browser completely, reopen this page and press <em>Reconnect</em>.</li>
+      <li>Press <em>Copy results</em> and paste them into the ticket.</li>
+    </ol>
+    <div class="row" style="margin-top: 12px">
+      <label for="location">Location of this page and the test folder</label>
+      <select id="location">
+        <option value="">Choose…</option>
+        <option value="local-disk">Local disk</option>
+        <option value="onedrive">OneDrive-synced folder</option>
+        <option value="teams-sharepoint">Synced Teams/SharePoint library</option>
+        <option value="other">Other</option>
+      </select>
+      <label for="tester">Tester (optional)</label>
+      <input id="tester" type="text" placeholder="Name or initials">
+    </div>
+  </div>
+
+  <div class="card check" id="c1">
+    <div><h2>1 · Environment</h2><div class="muted">Secure context and the File System Access functions. Runs on its own.</div></div>
+    <span class="status s-none" data-status>Not run</span>
+    <pre class="detail" data-detail></pre>
+  </div>
+
+  <div class="card check" id="c2">
+    <div><h2>2 · Pick a folder and list it</h2><div class="muted">Opens the folder dialog. Pick the new, empty test folder. If the browser then asks whether to let the page view or edit files, allow it. If it fails, also try <em>read only</em>.</div>
+      <div class="row" style="margin-top: 8px"><button class="primary" id="b2">Pick folder…</button> <button id="b2read">Try read only…</button> <button id="b2file">Try one file…</button></div>
+      <div class="muted" style="margin-top: 6px">If <em>Pick folder</em> fails, press both other buttons too. <em>Try one file</em> opens any small file with the same browser function: it shows whether only folders are refused.</div>
+      <div class="ask" id="ask2" hidden>
+        <strong>The browser reported the folder dialog as aborted. What did you see?</strong>
+        <div class="row" style="margin-top: 6px">
+          <button data-answer="No folder dialog appeared at all">No dialog appeared</button>
+          <button data-answer="Picked a folder, then a message said the folder cannot be opened (system files / sensitive folder)">Message: folder can't be opened</button>
+          <button data-answer="Picked a folder, then the browser asked to let the site view or edit files, and the question disappeared or was refused">Asked to view/edit files, then it failed</button>
+          <button data-answer="Picked a folder and confirmed; no other message appeared">Picked a folder, nothing else appeared</button>
+          <button data-answer="Cancelled the dialog myself">I cancelled</button>
+        </div>
+        <div class="row" style="margin-top: 6px"><label for="ask2folder">Which folder did you pick? (kind only, e.g. "new folder in Documents", "Desktop", "C:\")</label> <input type="text" id="ask2folder" size="40"></div>
+      </div></div>
+    <span class="status s-none" data-status>Not run</span>
+    <pre class="detail" data-detail></pre>
+  </div>
+
+  <div class="card check" id="c3">
+    <div><h2>3 · Write, read back and delete a file</h2><div class="muted">Creates <code>process-studio-poc.txt</code> in the picked folder, reads it back and deletes it. The browser may ask to allow saving changes: allow it.</div>
+      <div class="row" style="margin-top: 8px"><button class="primary" id="b3" disabled>Run write test</button></div></div>
+    <span class="status s-none" data-status>Not run</span>
+    <pre class="detail" data-detail></pre>
+  </div>
+
+  <div class="card check" id="c4">
+    <div><h2>4 · Remember the folder and reconnect</h2><div class="muted">Stores the folder in the browser, then after a reload (and after restarting the browser) reconnects with one click.</div>
+      <div class="row" style="margin-top: 8px">
+        <button id="b4store" disabled>Remember folder</button>
+        <button id="b4reload">Reload page</button>
+        <button class="primary" id="b4reconnect">Reconnect</button>
+      </div></div>
+    <span class="status s-none" data-status>Not run</span>
+    <pre class="detail" data-detail></pre>
+  </div>
+
+  <div class="card check" id="c5">
+    <div><h2>5 · Save through the save dialog, then save back into the file</h2><div class="muted">Works without check 2. <strong>a)</strong> Saves a small test picture as <code>process-studio-poc.png</code>. <strong>b)</strong> Reopen that same file with the open dialog. <strong>c)</strong> Overwrite it, as Ctrl+S would; if the browser asks to allow saving changes, allow it. <strong>d)</strong> If c) fails: save over it with the save dialog (it opens on the same file: confirm <em>Replace</em>), then the page saves a second time without a dialog, as the next Ctrl+S would. For the real test, close all Edge windows first and run only b), c) and d). Only files named <code>process-studio-poc…png</code> are written. Delete the file afterwards.</div>
+      <div class="row" style="margin-top: 8px"><button class="primary" id="b5">a) Save PNG…</button> <button id="b5reopen">b) Reopen it…</button> <button id="b5overwrite" disabled>c) Overwrite it</button> <button id="b5resave" disabled>d) Save over it with the dialog…</button></div>
+      <div class="ask" id="ask5" hidden>
+        <strong>The browser reported the save dialog as aborted. What did you see?</strong>
+        <div class="row" style="margin-top: 6px">
+          <button data-answer="No save dialog appeared at all">No dialog appeared</button>
+          <button data-answer="Chose a place and name, then it failed or a message appeared">Chose a place, then it failed</button>
+          <button data-answer="Cancelled the dialog myself">I cancelled</button>
+        </div>
+      </div></div>
+    <span class="status s-none" data-status>Not run</span>
+    <pre class="detail" data-detail></pre>
+  </div>
+
+  <div class="card check" id="c6">
+    <div><h2>6 · Fallback: classic file picker and download</h2><div class="muted">What Process Studio uses if folder access is blocked. Open any small file, then download a test file and confirm it arrived in your Downloads folder.</div>
+      <div class="row" style="margin-top: 8px">
+        <label class="row"><span>Open a file:</span> <input type="file" id="b6open"></label>
+      </div>
+      <div class="row" style="margin-top: 8px">
+        <button class="primary" id="b6download">Download test file</button>
+        <span id="b6confirm" hidden>Did <code>process-studio-poc-download.txt</code> arrive? <button id="b6yes">Yes</button> <button id="b6no">No</button></span>
+      </div></div>
+    <span class="status s-none" data-status>Not run</span>
+    <pre class="detail" data-detail></pre>
+  </div>
+
+  <div class="card" id="hints" hidden>
+    <h2>What a failure means</h2>
+    <div class="hint" style="margin-top: 8px">
+      <strong>SecurityError</strong> or missing functions usually mean a browser policy blocks file access for pages opened from disk. For IT: check the Chromium/Edge policies <code>DefaultFileSystemReadGuardSetting</code>, <code>DefaultFileSystemWriteGuardSetting</code>, <code>FileSystemReadAskForUrls</code>, <code>FileSystemWriteAskForUrls</code>, <code>FileSystemReadBlockedForUrls</code>, <code>FileSystemWriteBlockedForUrls</code>, and for check 6 <code>AllowFileSelectionDialogs</code>.<br>
+      <strong>AbortError</strong> ("The user aborted a request") does <em>not</em> always mean you cancelled. Chromium also reports it when the picked folder is on its list of sensitive folders (drive root, your user folder itself, system folders), when the "let this site view/edit files" question is refused, and when file dialogs are disabled by the policy <code>AllowFileSelectionDialogs</code>. Answer the question under the check, try again with a new empty folder, and try <em>read only</em>. The result shows how long the call took and whether a dialog took the focus: under half a second with no dialog points to a policy.<br>
+      <strong>NotAllowedError</strong> means a permission was refused: run again and allow it.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Results</h2>
+    <p class="muted">Paste these into the ticket. Folder and file names are not included.</p>
+    <textarea id="out" readonly></textarea>
+    <div class="row" style="margin-top: 8px">
+      <button class="primary" id="copy">Copy results</button>
+      <button id="save">Download results as .txt</button>
+      <button id="clear">Clear results for this browser and location</button>
+      <span id="copied" class="muted"></span>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const STORE_KEY = 'process-studio-poc-results-v1';
+  const DB_NAME = 'process-studio-poc';
+  const DB_STORE = 'handles';
+  const $ = (id) => document.getElementById(id);
+
+  let folder = null;          // FileSystemDirectoryHandle picked in check 2 or reconnected in 4
+  let browser = 'unknown';
+
+  // ---------- results, kept per browser + location in localStorage ----------
+
+  const allResults = () => { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; } };
+  const key = () => browser + ' | ' + ($('location').value || 'location-not-chosen');
+
+  function record(check, status, detail) {
+    const all = allResults();
+    const k = key();
+    all[k] = all[k] || {};
+    all[k][check] = { status, detail, at: new Date().toISOString() };
+    localStorage.setItem(STORE_KEY, JSON.stringify(all));
+    show(check, status, detail);
+    renderOut();
+    if (status === 'FAIL') $('hints').hidden = false;
+  }
+
+  function show(check, status, detail) {
+    const card = $('c' + check);
+    const s = card.querySelector('[data-status]');
+    s.textContent = { PASS: 'Pass', FAIL: 'Fail', INFO: 'Info', '': 'Not run' }[status] || status;
+    s.className = 'status ' + ({ PASS: 's-pass', FAIL: 's-fail', INFO: 's-info' }[status] || 's-none');
+    card.querySelector('[data-detail]').textContent = detail || '';
+  }
+
+  function restoreForCurrentKey() {
+    const mine = allResults()[key()] || {};
+    for (let i = 1; i <= 6; i++) {
+      const r = mine[i];
+      show(i, r ? r.status : '', r ? r.detail : '');
+    }
+    renderOut();
+  }
+
+  function renderOut() {
+    const all = allResults();
+    const lines = [
+      'Process Studio – File System Access PoC results',
+      'Copied: ' + new Date().toISOString(),
+      'Tester: ' + ($('tester').value || '-'),
+      ''
+    ];
+    const keys = Object.keys(all).sort();
+    if (!keys.length) lines.push('(no results yet)');
+    for (const k of keys) {
+      lines.push('== ' + k);
+      for (let i = 1; i <= 6; i++) {
+        const r = all[k][i];
+        lines.push('  ' + i + ': ' + (r ? r.status + ' (' + r.at + ')' : 'not run'));
+        if (r && r.detail) lines.push(r.detail.split('\n').map((l) => '       ' + l).join('\n'));
+      }
+      lines.push('');
+    }
+    $('out').value = lines.join('\n');
+  }
+
+  const errText = (e) => (e && e.name ? e.name : 'Error') + ': ' + (e && e.message ? e.message : String(e));
+
+  // ---------- IndexedDB helpers for check 4 ----------
+
+  function db() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function idbPut(k, v) {
+    const d = await db();
+    return new Promise((resolve, reject) => {
+      const tx = d.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).put(v, k);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+  async function idbGet(k) {
+    const d = await db();
+    return new Promise((resolve, reject) => {
+      const tx = d.transaction(DB_STORE, 'readonly');
+      const req = tx.objectStore(DB_STORE).get(k);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function listFolder(dir) {
+    let files = 0, folders = 0, bpmn = 0;
+    for await (const entry of dir.values()) {
+      if (entry.kind === 'file') { files++; if (/\.bpmn$/i.test(entry.name)) bpmn++; }
+      else folders++;
+    }
+    return { files, folders, bpmn };
+  }
+
+  // ---------- check 1: environment ----------
+
+  async function check1() {
+    const lines = [];
+    let brands = 'n/a';
+    try {
+      if (navigator.userAgentData) {
+        const hi = await navigator.userAgentData.getHighEntropyValues(['fullVersionList', 'platformVersion']);
+        brands = (hi.fullVersionList || navigator.userAgentData.brands)
+          .filter((b) => !/Not.?A.?Brand/i.test(b.brand))
+          .map((b) => b.brand + ' ' + b.version).join(', ');
+        lines.push('Platform: ' + navigator.userAgentData.platform + ' ' + (hi.platformVersion || ''));
+      }
+    } catch (e) { /* ignore */ }
+    const edge = /Edg\//.test(navigator.userAgent);
+    const chrome = /Chrome\//.test(navigator.userAgent) && !edge;
+    browser = edge ? 'Edge' : chrome ? 'Chrome' : 'Other';
+    const m = navigator.userAgent.match(edge ? /Edg\/([\d.]+)/ : /Chrome\/([\d.]+)/);
+    browser += m ? ' ' + m[1].split('.')[0] : '';
+
+    const has = {
+      showDirectoryPicker: 'showDirectoryPicker' in window,
+      showSaveFilePicker: 'showSaveFilePicker' in window,
+      showOpenFilePicker: 'showOpenFilePicker' in window,
+      indexedDB: 'indexedDB' in window
+    };
+    lines.unshift('Browser: ' + brands);
+    lines.push('Page opened via: ' + location.protocol);
+    lines.push('isSecureContext: ' + window.isSecureContext);
+    for (const [k, v] of Object.entries(has)) lines.push(k + ': ' + (v ? 'available' : 'MISSING'));
+    const ok = window.isSecureContext && has.showDirectoryPicker && has.showSaveFilePicker && has.indexedDB;
+    restoreForCurrentKey();
+    record(1, ok ? 'PASS' : 'FAIL', lines.join('\n'));
+    $('b2').disabled = !has.showDirectoryPicker;
+    $('b2read').disabled = !has.showDirectoryPicker;
+    $('b2file').disabled = !has.showOpenFilePicker;
+    $('b5').disabled = !has.showSaveFilePicker;
+    $('b5reopen').disabled = !has.showOpenFilePicker;
+  }
+
+  // ---------- dialog watch: did a native dialog open, how long did the call take ----------
+
+  async function watchDialog(fn) {
+    let blurred = false;
+    let hidden = false;
+    const onBlur = () => { blurred = true; };
+    const onVis = () => { if (document.visibilityState === 'hidden') hidden = true; };
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVis);
+    const t0 = performance.now();
+    const done = () => {
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVis);
+      const ms = Math.round(performance.now() - t0);
+      return ms + ' ms, ' + (blurred || hidden ? 'a dialog took the focus' : 'NO dialog took the focus');
+    };
+    try {
+      const value = await fn();
+      return { value, timing: done() };
+    } catch (error) {
+      error.timing = done();
+      throw error;
+    }
+  }
+
+  // ---------- check 2: pick and list ----------
+
+  const attempts2 = () => (((allResults()[key()] || {})[2] || {}).detail || '').split('\n').filter((l) => /^(Attempt|  )/.test(l));
+
+  async function pick(mode) {
+    $('ask2').hidden = true;
+    const lines = attempts2();
+    const label = 'Attempt ' + new Date().toISOString().slice(11, 19) + ' (' + mode + ')';
+    try {
+      if (mode === 'file') {
+        const { value, timing } = await watchDialog(() => window.showOpenFilePicker({ id: 'process-studio-poc', multiple: false }));
+        const f = await value[0].getFile();
+        lines.push(label + ': PASS, ' + timing + ', opened a file of ' + f.size + ' bytes');
+        return finish2(lines);
+      }
+      const { value, timing } = await watchDialog(() => window.showDirectoryPicker({ id: 'process-studio-poc', mode }));
+      const perm = await value.queryPermission({ mode });
+      const c = await listFolder(value);
+      lines.push(label + ': PASS, ' + timing + ', permission ' + perm + ', ' + c.files + ' files (' + c.bpmn + ' .bpmn), ' + c.folders + ' folders');
+      if (mode === 'readwrite') {
+        folder = value;
+        $('b3').disabled = false;
+        $('b4store').disabled = false;
+      }
+    } catch (e) {
+      lines.push(label + ': FAIL, ' + (e.timing || '') + ', ' + errText(e));
+      if (e && e.name === 'AbortError') $('ask2').hidden = false;
+    }
+    finish2(lines);
+  }
+
+  function finish2(lines) {
+    const out = lines.filter((l) => !/^  => /.test(l));
+    const has = (mode, result) => out.some((l) => l.includes('(' + mode + '): ' + result));
+    const rwPass = has('readwrite', 'PASS');
+    if (!rwPass) {
+      if (has('read', 'PASS')) out.push('  => read-only folder access works, read/write does not: look at the write policies');
+      else if (has('read', 'FAIL') && has('file', 'PASS')) out.push('  => single files open, folders are refused after picking: folder access confirmation or DLP scanning');
+      else if (has('read', 'FAIL') && has('file', 'FAIL')) out.push('  => folders and files are both refused after picking: policy or DLP on the File System Access functions');
+    }
+    record(2, rwPass ? 'PASS' : 'FAIL', out.join('\n'));
+  }
+
+  $('b2').addEventListener('click', () => pick('readwrite'));
+  $('b2read').addEventListener('click', () => pick('read'));
+  $('b2file').addEventListener('click', () => pick('file'));
+
+  function setupAsk(check, extraInput) {
+    $('ask' + check).addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-answer]');
+      if (!b) return;
+      const r = (allResults()[key()] || {})[check] || { status: 'FAIL', detail: '' };
+      const extra = extraInput && $(extraInput).value.trim() ? ' Folder picked: ' + $(extraInput).value.trim() + '.' : '';
+      // Check 5 rebuilds its lines per step, so the answer goes on the same line as the failure.
+      const sep = check === 5 ? ' | ' : '\n  ';
+      record(check, r.status, (r.detail ? r.detail + sep : '') + 'Tester saw: ' + b.dataset.answer + '.' + extra);
+      $('ask' + check).hidden = true;
+    });
+  }
+  setupAsk(2, 'ask2folder');
+  setupAsk(5);
+
+  // ---------- check 3: write, read, delete ----------
+
+  $('b3').addEventListener('click', async () => {
+    const name = 'process-studio-poc.txt';
+    const content = 'Process Studio PoC ' + new Date().toISOString() + ' äöü€\n';
+    const steps = [];
+    try {
+      let perm = await folder.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await folder.requestPermission({ mode: 'readwrite' });
+      steps.push('Permission: ' + perm);
+      const fh = await folder.getFileHandle(name, { create: true });
+      steps.push('Created file handle');
+      const w = await fh.createWritable();
+      await w.write(content);
+      await w.close();
+      steps.push('Wrote ' + new Blob([content]).size + ' bytes');
+      const back = await (await fh.getFile()).text();
+      if (back !== content) throw new Error('Read-back content differs from what was written');
+      steps.push('Read back: identical');
+      await folder.removeEntry(name);
+      steps.push('Deleted');
+      record(3, 'PASS', steps.join('\n'));
+    } catch (e) {
+      steps.push('FAILED at the step after: ' + (steps[steps.length - 1] || 'start'));
+      steps.push(errText(e));
+      record(3, 'FAIL', steps.join('\n'));
+    }
+  });
+
+  // ---------- check 4: remember and reconnect ----------
+
+  $('b4store').addEventListener('click', async () => {
+    try {
+      await idbPut('folder', { handle: folder, storedAt: new Date().toISOString() });
+      record(4, 'INFO', 'Folder stored at ' + new Date().toISOString() + '.\nNow press "Reload page", then "Reconnect". Then close the browser completely, reopen this page and press "Reconnect" again.');
+    } catch (e) {
+      record(4, 'FAIL', 'Storing the folder in IndexedDB failed.\n' + errText(e));
+    }
+  });
+
+  $('b4reload').addEventListener('click', () => location.reload());
+
+  $('b4reconnect').addEventListener('click', async () => {
+    const prev = ((allResults()[key()] || {})[4] || {}).detail || '';
+    const history = prev.split('\n').filter((l) => /^Reconnect /.test(l));
+    try {
+      const rec = await idbGet('folder');
+      if (!rec || !rec.handle) throw Object.assign(new Error('No stored folder. Run check 2, then "Remember folder".'), { name: 'NotFoundError' });
+      let perm = await rec.handle.queryPermission({ mode: 'readwrite' });
+      const before = perm;
+      if (perm !== 'granted') perm = await rec.handle.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') throw Object.assign(new Error('Permission ' + perm), { name: 'NotAllowedError' });
+      const c = await listFolder(rec.handle);
+      folder = rec.handle;
+      $('b3').disabled = false;
+      history.push('Reconnect ' + new Date().toISOString() + ': OK (permission before click: ' + before + '; folder stored at ' + rec.storedAt + '; ' + c.files + ' files)');
+      record(4, 'PASS', history.join('\n') + '\nFor the full check, reconnect once after a reload and once after restarting the browser.');
+    } catch (e) {
+      history.push('Reconnect ' + new Date().toISOString() + ': FAILED ' + errText(e));
+      record(4, 'FAIL', history.join('\n'));
+    }
+  });
+
+  // ---------- check 5: save PNG ----------
+
+  function testPng() {
+    const c = document.createElement('canvas');
+    c.width = 480; c.height = 200;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = '#1f2328'; g.lineWidth = 2;
+    g.strokeRect(40, 60, 160, 80);
+    g.fillStyle = '#c2410c'; g.beginPath(); g.roundRect(180, 50, 34, 18, 9); g.fill();
+    g.fillStyle = '#ffffff'; g.font = 'bold 11px Arial'; g.fillText('L7', 189, 63);
+    g.fillStyle = '#1f2328'; g.font = '14px Arial';
+    g.fillText('Process Studio PoC', 60, 105);
+    g.fillText(new Date().toISOString(), 240, 105);
+    return new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+  }
+
+  // Check 5 keeps one line per step: "Save", "Reopen", "Overwrite", "Resave".
+  function record5(prefix, line) {
+    const old = (((allResults()[key()] || {})[5] || {}).detail || '').split('\n').filter((l) => l && !l.startsWith('  Tester'));
+    const keep = old.filter((l) => /^(Save|Reopen|Overwrite|Resave) /.test(l) && !l.startsWith(prefix + ' '));
+    if (prefix === 'Save') keep.length = 0;
+    if (prefix === 'Reopen') for (let i = keep.length - 1; i >= 0; i--) if (/^(Overwrite|Resave) /.test(keep[i])) keep.splice(i, 1);
+    keep.push(prefix + ' ' + line);
+    const order = ['Save', 'Reopen', 'Overwrite', 'Resave'];
+    keep.sort((a, b) => order.indexOf(a.split(' ')[0]) - order.indexOf(b.split(' ')[0]));
+    const is = (step, result) => keep.some((l) => l.startsWith(step + ' ' + result));
+    const writeBack = is('Overwrite', 'PASS') || is('Resave', 'PASS');
+    const failed = is('Save', 'FAIL') || is('Reopen', 'FAIL') || is('Resave', 'FAIL') || (is('Overwrite', 'FAIL') && !writeBack);
+    const done = (is('Save', 'PASS') || is('Reopen', 'PASS')) && writeBack;
+    if (is('Overwrite', 'FAIL') && is('Resave', 'PASS')) keep.push('  => writing back needs the save dialog once per opened file; later saves need no dialog');
+    if (!done && is('Overwrite', 'FAIL') && !is('Resave', 'FAIL')) keep.push('  (c) failed: now press d))');
+    else if (!done && !failed) keep.push('  (not finished: run a), b), c) and, if c) fails, d))');
+    record(5, done ? 'PASS' : failed ? 'FAIL' : 'INFO', keep.join('\n'));
+  }
+
+  let reopened = null;
+
+  $('b5reopen').addEventListener('click', async () => {
+    $('b5overwrite').disabled = true;
+    $('b5resave').disabled = true;
+    try {
+      const { value, timing } = await watchDialog(() => window.showOpenFilePicker({
+        id: 'process-studio-poc', multiple: false,
+        types: [{ description: 'PNG image', accept: { 'image/png': ['.png'] } }]
+      }));
+      const fh = value[0];
+      if (!/^process-studio-poc.*\.png$/i.test(fh.name)) {
+        throw Object.assign(new Error('That is not the file saved in a). Pick process-studio-poc.png: this check only overwrites its own file.'), { name: 'WrongFile' });
+      }
+      reopened = fh;
+      const perm = await fh.queryPermission({ mode: 'readwrite' });
+      record5('Reopen', 'PASS, ' + timing + ', write permission before saving: ' + perm + '. Now press c).');
+      $('b5overwrite').disabled = false;
+      $('b5resave').disabled = false;
+    } catch (e) {
+      record5('Reopen', 'FAIL, ' + (e.timing || '') + ', ' + errText(e));
+    }
+  });
+
+  // A separate click, like Ctrl+S in the app: requestPermission needs a fresh user gesture.
+  $('b5overwrite').addEventListener('click', async () => {
+    const steps = [];
+    try {
+      let perm = await reopened.queryPermission({ mode: 'readwrite' });
+      steps.push('permission ' + perm);
+      if (perm !== 'granted') {
+        perm = await reopened.requestPermission({ mode: 'readwrite' });
+        steps.push('asked: ' + perm);
+      }
+      if (perm !== 'granted') throw Object.assign(new Error('Write permission ' + perm), { name: 'NotAllowedError' });
+      const w = await reopened.createWritable();
+      await w.write(await testPng());
+      await w.close();
+      steps.push('wrote ' + (await reopened.getFile()).size + ' bytes');
+      record5('Overwrite', 'PASS, ' + steps.join(', '));
+    } catch (e) {
+      record5('Overwrite', 'FAIL, ' + steps.concat(errText(e)).join(', '));
+    }
+  });
+
+  // What Process Studio would do when c) fails: the first Save after Open goes through the
+  // save dialog on the same file; the dialog grants write access, so later saves need none.
+  $('b5resave').addEventListener('click', async () => {
+    const steps = [];
+    try {
+      const { value: fh, timing } = await watchDialog(() => window.showSaveFilePicker({
+        startIn: reopened, suggestedName: reopened.name,
+        types: [{ description: 'PNG image', accept: { 'image/png': ['.png'] } }]
+      }));
+      steps.push(timing);
+      if (!/^process-studio-poc.*\.png$/i.test(fh.name)) {
+        throw Object.assign(new Error('A different file was chosen; nothing was written. Save over process-studio-poc.png.'), { name: 'WrongFile' });
+      }
+      steps.push('same file: ' + (await fh.isSameEntry(reopened) ? 'yes' : 'no'));
+      let w = await fh.createWritable();
+      await w.write(await testPng());
+      await w.close();
+      steps.push('first save ' + (await fh.getFile()).size + ' bytes');
+      const perm = await fh.queryPermission({ mode: 'readwrite' });
+      steps.push('permission afterwards: ' + perm);
+      w = await fh.createWritable();
+      await w.write(await testPng());
+      await w.close();
+      steps.push('second save without dialog ' + (await fh.getFile()).size + ' bytes');
+      record5('Resave', 'PASS, ' + steps.join(', '));
+    } catch (e) {
+      record5('Resave', 'FAIL, ' + steps.concat((e.timing ? e.timing + ', ' : '') + errText(e)).join(', '));
+    }
+  });
+
+  $('b5').addEventListener('click', async () => {
+    $('ask5').hidden = true;
+    let timing = '';
+    try {
+      const opts = {
+        suggestedName: 'process-studio-poc.png',
+        types: [{ description: 'PNG image', accept: { 'image/png': ['.png'] } }]
+      };
+      if (folder) opts.startIn = folder;
+      const picked = await watchDialog(() => window.showSaveFilePicker(opts));
+      const fh = picked.value;
+      timing = picked.timing;
+      const blob = await testPng();
+      const w = await fh.createWritable();
+      await w.write(blob);
+      await w.close();
+      const size = (await fh.getFile()).size;
+      record5('Save', 'PASS, ' + timing + ', saved ' + size + ' bytes' + (folder ? ' (dialog started in the picked folder)' : '') + '. Now press b).');
+    } catch (e) {
+      record5('Save', 'FAIL, ' + (e.timing || timing) + ', ' + errText(e));
+      if (e && e.name === 'AbortError') $('ask5').hidden = false;
+    }
+  });
+
+  // ---------- check 6: fallback ----------
+
+  let openedOk = null;
+  $('b6open').addEventListener('change', async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    try {
+      const head = await f.slice(0, 64).arrayBuffer();
+      openedOk = 'Opened a file with the classic picker: ' + f.size + ' bytes, read ' + head.byteLength + ' bytes';
+      record(6, 'INFO', openedOk + '\nNow download the test file.');
+    } catch (e) {
+      openedOk = null;
+      record(6, 'FAIL', 'Reading the opened file failed. ' + errText(e));
+    }
+  });
+
+  $('b6download').addEventListener('click', () => {
+    try {
+      const blob = new Blob(['Process Studio PoC download ' + new Date().toISOString() + '\n'], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'process-studio-poc-download.txt';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      $('b6confirm').hidden = false;
+    } catch (e) {
+      record(6, 'FAIL', 'Download failed. ' + errText(e));
+    }
+  });
+  $('b6yes').addEventListener('click', () => {
+    $('b6confirm').hidden = true;
+    record(6, openedOk ? 'PASS' : 'INFO', (openedOk || 'Opening a file: not done yet') + '\nDownload: arrived (confirmed by tester)');
+  });
+  $('b6no').addEventListener('click', () => {
+    $('b6confirm').hidden = true;
+    record(6, 'FAIL', (openedOk || 'Opening a file: not done yet') + '\nDownload: did NOT arrive (tester)');
+  });
+
+  // ---------- results buttons ----------
+
+  $('copy').addEventListener('click', async () => {
+    renderOut();
+    try {
+      await navigator.clipboard.writeText($('out').value);
+      $('copied').textContent = 'Copied.';
+    } catch {
+      $('out').select();
+      document.execCommand('copy');
+      $('copied').textContent = 'Selected: press Ctrl+C if it was not copied.';
+    }
+  });
+  $('save').addEventListener('click', () => {
+    renderOut();
+    const url = URL.createObjectURL(new Blob([$('out').value], { type: 'text/plain' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'process-studio-poc-results.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  });
+  $('clear').addEventListener('click', () => {
+    const all = allResults();
+    delete all[key()];
+    localStorage.setItem(STORE_KEY, JSON.stringify(all));
+    restoreForCurrentKey();
+    check1();
+  });
+
+  $('location').addEventListener('change', () => {
+    localStorage.setItem(STORE_KEY + '-location', $('location').value);
+    restoreForCurrentKey();
+    check1();
+  });
+  $('tester').addEventListener('input', () => {
+    localStorage.setItem(STORE_KEY + '-tester', $('tester').value);
+    renderOut();
+  });
+
+  $('location').value = localStorage.getItem(STORE_KEY + '-location') || '';
+  $('tester').value = localStorage.getItem(STORE_KEY + '-tester') || '';
+  check1();
+})();
+</script>
+</body>
+</html>

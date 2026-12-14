@@ -1,0 +1,272 @@
+import './styles.css';
+
+import { createModeler } from './modeler.js';
+import { FallbackStore } from './files/FallbackStore.js';
+import { SingleFileStore } from './files/SingleFileStore.js';
+import { FileService, SAVED } from './files/FileService.js';
+import { DocumentController } from './files/DocumentController.js';
+import { exportPng } from './export/png.js';
+import { setupMenu, closeAllMenus } from './ui/menus.js';
+import { setupSidePanel } from './ui/sidePanel.js';
+import { renderLegend, setMode, setSaved, timeOfDay } from './ui/statusBar.js';
+import { showDialog, showError, askName, askUnsaved, isDialogOpen } from './ui/dialogs.js';
+import { showNotice } from './ui/notices.js';
+
+const VERSION = __APP_VERSION__;
+const $ = (id) => document.getElementById(id);
+
+const modeler = createModeler($('canvas'));
+const doc = new DocumentController({ modeler, version: VERSION });
+const files = new FileService({
+  doc,
+  singleFileStore: SingleFileStore.isSupported(window) ? new SingleFileStore(window) : null,
+  fallbackStore: new FallbackStore($('file-input')),
+  ui: {
+    askName,
+    askConflict,
+    notice: (text, opts) => showNotice(text, opts)
+  }
+});
+const commandStack = modeler.get('commandStack');
+
+let lastEvent = 'Not saved yet';
+let busy = false;
+
+// ---------- chrome ----------
+
+function updateChrome() {
+  $('file-name').textContent = doc.fileName;
+  $('dirty-dot').hidden = !doc.dirty;
+  document.title = `${doc.dirty ? '● ' : ''}${doc.fileName} – Process Studio`;
+  setSaved(doc.dirty ? 'Unsaved changes' : lastEvent);
+  $('undo').disabled = !commandStack.canUndo();
+  $('redo').disabled = !commandStack.canRedo();
+}
+
+function updateMode() {
+  const limited = files.mode === 'limited';
+  setMode(limited ? 'Limited mode' : '');
+  $('file-menu-label').hidden = !limited;
+}
+
+doc.addEventListener('change', updateChrome);
+files.addEventListener('modechange', updateMode);
+
+function askConflict(fileName) {
+  return showDialog({
+    title: 'File changed since you opened it',
+    text: `${fileName} was changed since you opened it, by someone else or in another window. Overwrite it with your version, or save yours as a copy?`,
+    buttons: [
+      { label: 'Cancel', value: null },
+      { label: 'Save as a copy…', value: 'copy' },
+      { label: 'Overwrite', value: 'overwrite', danger: true }
+    ]
+  });
+}
+
+// ---------- actions ----------
+
+/** Runs one action at a time, so a second Ctrl+S during a save does nothing. */
+function action(fn) {
+  return async (...args) => {
+    if (busy || isDialogOpen()) return;
+    busy = true;
+    closeAllMenus();
+    try {
+      await fn(...args);
+    } finally {
+      busy = false;
+      updateChrome();
+    }
+  };
+}
+
+/** True when it is fine to replace the current document. */
+async function confirmDiscard() {
+  if (!doc.dirty) return true;
+  const answer = await askUnsaved(doc.fileName);
+  if (answer === 'discard') return true;
+  if (answer === 'save') return save();
+  return false;
+}
+
+async function runSave(kind) {
+  try {
+    const result = kind === 'save-as' ? await files.saveAs() : await files.save();
+    if (result !== SAVED) return false;
+    if (files.mode === 'limited') {
+      lastEvent = `Downloaded ${timeOfDay()}`;
+      showNotice(`Downloaded ${doc.fileName}. If a file with that name exists, the browser may add a number to the name.`);
+    } else {
+      lastEvent = `Saved ${timeOfDay()}`;
+    }
+    return true;
+  } catch (err) {
+    await showError('Could not save', friendlyError(err, 'Try again, or use Save as.'));
+    return false;
+  }
+}
+
+const save = () => runSave('save');
+
+function friendlyError(err, advice) {
+  const name = err && err.name;
+  if (name === 'NoModificationAllowedError' || name === 'InvalidStateError') {
+    return new Error(`The file is locked or was changed while saving (${name}). ${advice} Your changes are still here.`);
+  }
+  return new Error(`${err && err.message ? err.message : err} ${advice} Your changes are still here.`);
+}
+
+const newProcess = action(async () => {
+  if (!(await confirmDiscard())) return;
+  const name = await askName({ title: 'New process', label: 'Process name', value: 'New process', okLabel: 'Create' });
+  if (!name) return;
+  await doc.newProcess(name);
+  lastEvent = 'Not saved yet';
+});
+
+async function openFile(file) {
+  try {
+    const { warnings } = await doc.openText(file.name, file.text, file);
+    lastEvent = `Opened ${timeOfDay()}`;
+    if (warnings.length) {
+      console.warn('Import warnings', warnings);
+      showNotice(`Opened with ${warnings.length} warning${warnings.length > 1 ? 's' : ''}: some parts may not show. Details are in the browser console (F12).`, { kind: 'warning', timeout: 10000 });
+    }
+  } catch (err) {
+    await showDialog({
+      title: 'Cannot open this file',
+      text: `${file.name} could not be opened. It may not be a BPMN 2.0 diagram, or it may be damaged. The diagram you had open is unchanged.\n\nDetails: ${err.message || err}`,
+      buttons: [{ label: 'OK', value: true, primary: true }]
+    });
+  }
+}
+
+const open = action(async () => {
+  if (!(await confirmDiscard())) return;
+  let file;
+  try {
+    file = await files.pickFile();
+  } catch (err) {
+    return showError('Could not read the file', err);
+  }
+  if (file) await openFile(file);
+});
+
+/** handlePromise: from DataTransferItem.getAsFileSystemHandle(), if the browser gives one. */
+const openDropped = action(async (fileObj, handlePromise) => {
+  if (!(await confirmDiscard())) return;
+  let handle = null;
+  try {
+    const h = await handlePromise;
+    if (h && h.kind === 'file' && files.mode !== 'limited') handle = h;
+  } catch { /* no handle: the first save goes through Save as */ }
+  try {
+    const f = handle ? await handle.getFile() : fileObj;
+    await openFile({ name: f.name, text: await f.text(), handle, lastModified: f.lastModified });
+  } catch (err) {
+    await showError('Could not read the file', err);
+  }
+});
+
+const saveAction = action(save);
+const saveAsAction = action(() => runSave('save-as'));
+
+const exportAction = action(async () => {
+  try {
+    const png = await exportPng(modeler);
+    const { result, fileName } = await files.exportPng(png.blob);
+    if (result !== SAVED) return;
+    const verb = files.mode === 'limited' ? 'Downloaded' : 'Saved';
+    if (png.scaledDown) {
+      showNotice(`${verb} ${fileName}. The diagram is large: the PNG was made at ${png.scale.toFixed(2)}× instead of 2× (${png.width} × ${png.height} px).`, { kind: 'warning', timeout: 10000 });
+    } else {
+      showNotice(`${verb} ${fileName} (${png.width} × ${png.height} px).`);
+    }
+  } catch (err) {
+    await showError('Could not export the PNG', err);
+  }
+});
+
+const about = action(async () => {
+  const html = document.createElement('div');
+  html.innerHTML = `
+    <p><strong>Process Studio</strong> ${VERSION} <span class="muted">(built ${__BUILD_DATE__})</span></p>
+    <p>Model processes in BPMN 2.0 and mark how much of each step the AI does.</p>
+    <p class="muted small">Works offline: this page makes no network requests.
+    Files stay on your computer.</p>
+    <p class="muted small">Built with bpmn-js ${__BPMN_JS_VERSION__} © Camunda Services GmbH, under the bpmn.io license.
+    The bpmn.io logo on the canvas must stay visible.</p>`;
+  await showDialog({ title: 'About Process Studio', html, buttons: [{ label: 'Close', value: true, primary: true }] });
+});
+
+// ---------- wiring ----------
+
+setupMenu($('file-menu-button'), $('file-menu'), (a) => {
+  if (a === 'open') open();
+});
+setupMenu($('more-menu-button'), $('more-menu'), (a) => {
+  if (a === 'new') newProcess();
+  else if (a === 'save-as') saveAsAction();
+  else if (a === 'about') about();
+});
+
+$('save').addEventListener('click', saveAction);
+$('export-png').addEventListener('click', exportAction);
+$('undo').addEventListener('click', () => commandStack.undo());
+$('redo').addEventListener('click', () => commandStack.redo());
+
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const key = e.key.toLowerCase();
+  const run = { s: e.shiftKey ? saveAsAction : saveAction, o: open, e: exportAction }[key];
+  if (!run || (key !== 's' && e.shiftKey)) return;
+  // Always stop the browser's own Save page / Open file / search shortcuts.
+  e.preventDefault();
+  if (isDialogOpen()) return;
+  // Commit a name being typed in the side panel before saving or exporting.
+  const active = document.activeElement;
+  if (active && active.closest('#side-panel') && /^(INPUT|TEXTAREA)$/.test(active.tagName)) active.blur();
+  run();
+}, true);
+
+window.addEventListener('beforeunload', (e) => {
+  if (doc.dirty) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+// Drop a .bpmn file anywhere on the page to open it.
+window.addEventListener('dragover', (e) => {
+  if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+});
+window.addEventListener('drop', (e) => {
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  e.preventDefault();
+  if (!/\.(bpmn|xml)$/i.test(file.name)) {
+    showNotice(`${file.name} is not a .bpmn file.`, { kind: 'warning' });
+    return;
+  }
+  // The handle must be asked for during the drop event; it is used once the action runs.
+  const item = e.dataTransfer.items?.[0];
+  let handlePromise = Promise.resolve(null);
+  try {
+    if (item && typeof item.getAsFileSystemHandle === 'function') handlePromise = item.getAsFileSystemHandle();
+  } catch { /* not allowed here */ }
+  handlePromise.catch(() => {});
+  openDropped(file, handlePromise);
+});
+
+renderLegend();
+updateMode();
+setupSidePanel(modeler);
+
+await doc.newProcess('New process');
+lastEvent = 'Not saved yet';
+updateChrome();
+
+// Hook for the smoke test and manual checks in the console.
+window.__processStudio = { modeler, doc, files, version: VERSION };
+document.documentElement.dataset.ready = 'true';

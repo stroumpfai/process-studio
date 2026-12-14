@@ -1,0 +1,24 @@
+{
+  "name": "process-studio",
+  "version": "0.2.0",
+  "description": "Document business processes in BPMN and show how much of each step is automated by AI. One HTML file, runs offline.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/check-build.mjs",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "verify": "npm test && npm run build && npm run smoke"
+  },
+  "dependencies": {
+    "bpmn-js": "18.33.1"
+  },
+  "devDependencies": {
+    "bpmn-moddle": "10.4.0",
+    "playwright-core": "1.66.0",
+    "vite": "8.4.2",
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "5.1.2"
+  }
+}
