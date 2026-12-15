@@ -11,9 +11,11 @@ import { setupSidePanel } from './ui/sidePanel.js';
 import { renderLegend, setMode, setSaved, timeOfDay } from './ui/statusBar.js';
 import { showDialog, showError, askName, askUnsaved, isDialogOpen } from './ui/dialogs.js';
 import { showNotice } from './ui/notices.js';
+import { recordErrors, problemReport } from './ui/problemReport.js';
 
 const VERSION = __APP_VERSION__;
 const $ = (id) => document.getElementById(id);
+recordErrors();
 
 const modeler = createModeler($('canvas'));
 const doc = new DocumentController({ modeler, version: VERSION });
@@ -41,7 +43,14 @@ let busy = false;
 /** Unsaved: changes in the document, or notes being typed that are not committed yet (§6.8). */
 const unsaved = () => doc.dirty || panel.pending;
 
+let shownFileName = null;
+
 function updateChrome() {
+  if (doc.fileName !== shownFileName) {
+    // The panel shows the file name when nothing is selected; it changes on open and save as.
+    shownFileName = doc.fileName;
+    panel.refresh();
+  }
   $('file-name').textContent = doc.fileName;
   $('dirty-dot').hidden = !unsaved();
   document.title = `${unsaved() ? '● ' : ''}${doc.fileName} – Process Studio`;
@@ -221,6 +230,42 @@ const about = action(async () => {
   await showDialog({ title: 'About Process Studio', html, buttons: [{ label: 'Close', value: true, primary: true }] });
 });
 
+const report = action(async () => {
+  const text = problemReport({
+    version: VERSION,
+    buildDate: __BUILD_DATE__,
+    bpmnJs: __BPMN_JS_VERSION__,
+    mode: files.mode,
+    counts: modeler.get('automationService').counts(),
+    dirty: unsaved(),
+    lastEvent
+  });
+  const html = document.createElement('div');
+  html.innerHTML = `
+    <p>Copy these details and paste them into your feedback, with what you did, what you
+    expected and what happened. A screenshot helps.</p>
+    <p class="muted small">They contain no file name and nothing of your process.</p>`;
+  const box = document.createElement('textarea');
+  box.className = 'field report-text';
+  box.id = 'report-text';
+  box.readOnly = true;
+  box.rows = 9;
+  box.value = text;
+  html.append(box);
+  const answer = await showDialog({
+    title: 'Report a problem',
+    html,
+    buttons: [{ label: 'Close', value: null }, { label: 'Copy details', value: 'copy', primary: true }]
+  });
+  if (answer !== 'copy') return;
+  try {
+    await navigator.clipboard.writeText(text);
+    showNotice('Details copied. Paste them into your feedback.');
+  } catch {
+    showNotice('The browser did not allow copying. Open Report a problem again and copy the text by hand (Ctrl+A, Ctrl+C in the box).', { kind: 'warning', timeout: 10000 });
+  }
+});
+
 // ---------- wiring ----------
 
 setupMenu($('file-menu-button'), $('file-menu'), (a) => {
@@ -229,6 +274,7 @@ setupMenu($('file-menu-button'), $('file-menu'), (a) => {
 setupMenu($('more-menu-button'), $('more-menu'), (a) => {
   if (a === 'new') newProcess();
   else if (a === 'save-as') saveAsAction();
+  else if (a === 'report') report();
   else if (a === 'about') about();
 });
 

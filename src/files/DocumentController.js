@@ -4,6 +4,7 @@
 import { DirtyTracker, getStackPosition } from './dirtyTracker.js';
 import { baseNameOf, bpmnFileName, sanitizeBaseName } from './fileNames.js';
 import { newProcessXml } from '../templates/newProcess.js';
+import { fitDiagram } from '../ui/fit.js';
 
 export class DocumentController extends EventTarget {
   constructor({ modeler, version }) {
@@ -97,7 +98,7 @@ export class DocumentController extends EventTarget {
 
   async _import(xml) {
     const result = await this.modeler.importXML(xml);
-    this.modeler.get('canvas').zoom('fit-viewport', 'auto');
+    fitDiagram(this.modeler.get('canvas'));
     return result;
   }
 

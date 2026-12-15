@@ -3,7 +3,7 @@
 //   npm run build && npm run integration
 
 import { chromium } from 'playwright-core';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = new URL('../', import.meta.url);
@@ -558,6 +558,42 @@ test('Change type… opens the standard replace menu', async ({ page, t }) => {
   await page.locator('.djs-popup [data-id="replace-with-user-task"]').waitFor();
   await page.click('.djs-popup [data-id="replace-with-user-task"]');
   eq(await t(() => __t.count('bpmn:UserTask')), 1, 'replaced');
+});
+
+// ---------- pilot (phase 5) ----------
+
+test('the pilot example opens with its lanes, levels, annotations and notes; panel shows its file name', async ({ page, t }) => {
+  const xml = readFileSync(new URL('../pilot/example-invoice-approval.bpmn', import.meta.url));
+  await page.click('#file-menu-button');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#file-menu [data-action="open"]')]);
+  await chooser.setFiles({ name: 'example-invoice-approval.bpmn', mimeType: 'application/xml', buffer: xml });
+  await page.locator('#pane-properties dd', { hasText: 'example-invoice-approval.bpmn' }).waitFor();
+  eq(await t(() => __t.s('automationService').counts()), { pools: 1, lanes: 3, steps: 5, levels: 5 }, 'counts');
+  eq(await t(() => ['Task_Extract', 'Task_Match', 'Task_Resolve', 'Task_Approve', 'Task_Book'].map((id) => __t.badge(id))),
+    ['8', '7', '3', '5', '9'], 'badges');
+  eq(await t(() => __t.count('bpmn:TextAnnotation')), 2, 'annotations in the people\'s lanes only');
+  check((await t(() => __t.notes('Task_Approve'))).includes('four-eyes'), 'notes');
+  // Clear of the palette after opening.
+  const clear = await t(() => {
+    const pal = document.querySelector('.djs-palette').getBoundingClientRect();
+    const pool = __t.s('elementRegistry').getGraphics('Participant_1').getBoundingClientRect();
+    return pool.left >= pal.right;
+  });
+  check(clear, 'pool starts right of the palette');
+});
+
+test('Report a problem: details without file name or content, copied', async ({ page, t }) => {
+  await t(() => { __t.addTask('T1', 'Lane_Role'); __t.s('modeling').updateLabel(__t.el('T1'), 'Confidential step'); __t.setLevel('T1', 4); });
+  await page.click('#more-menu-button');
+  await page.click('#more-menu [data-action="report"]');
+  const text = await page.locator('#report-text').inputValue();
+  check(text.startsWith('Process Studio 1.0.0'), 'version line: ' + text.split('\n')[0]);
+  check(text.includes('limited (saving downloads a copy)'), 'mode');
+  check(text.includes('1 steps, 1 with a level') || text.includes('1 steps'), 'counts: ' + text);
+  check(!text.includes('Confidential') && !text.includes('New process.bpmn'), 'no names');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await page.click('#dialog-buttons .primary');
+  await page.locator('.notice', { hasText: 'Details copied' }).or(page.locator('.notice', { hasText: 'did not allow copying' })).first().waitFor();
 });
 
 // ---------- run ----------

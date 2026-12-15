@@ -170,7 +170,7 @@ async function limitedRun(browser) {
     const xml = saved.bytes.toString('utf8');
     check(saved.name === 'Invoice approval.bpmn', 'saved name: ' + saved.name);
     check(xml.includes('exporter="Process Studio"'), 'exporter missing');
-    check(/exporterVersion="\d+\.\d+\.\d+"/.test(xml), 'exporterVersion missing');
+    check(/exporterVersion="\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?"/.test(xml), 'exporterVersion missing');
     check(xml.includes('name="Check invoice"'), 'task missing in saved XML');
     check(!(await isDirty(page)), 'clean after save');
     check((await page.locator('#file-name').textContent()) === 'Invoice approval.bpmn', 'file name in top bar');

@@ -1,6 +1,6 @@
 {
   "name": "process-studio",
-  "version": "0.4.0",
+  "version": "1.0.0-rc.1",
   "description": "Document business processes in BPMN and show how much of each step is automated by AI. One HTML file, runs offline.",
   "private": true,
   "type": "module",
@@ -10,7 +10,9 @@
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
     "integration": "node scripts/integration.mjs",
-    "verify": "npm test && npm run build && npm run integration && npm run smoke"
+    "verify": "npm test && npm run build && npm run integration && npm run smoke",
+    "release": "npm run verify && node scripts/release.mjs",
+    "example": "node scripts/make-example.mjs"
   },
   "dependencies": {
     "bpmn-js": "18.33.1"

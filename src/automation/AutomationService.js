@@ -66,6 +66,12 @@ export default class AutomationService {
   counts() {
     const all = this.elementRegistry.getAll().filter((e) => e.type !== 'label');
     const count = (t) => all.filter((e) => is(e, t)).length;
-    return { pools: count('bpmn:Participant'), lanes: count('bpmn:Lane'), steps: all.filter(canHaveLevel).length };
+    const steps = all.filter(canHaveLevel);
+    return {
+      pools: count('bpmn:Participant'),
+      lanes: count('bpmn:Lane'),
+      steps: steps.length,
+      levels: steps.filter((e) => getLevel(e) !== undefined).length
+    };
   }
 }

@@ -78,7 +78,7 @@ export function setupSidePanel(modeler, options = {}) {
     get open() { return open; },
     get pending() { return properties.pending; },
     flush: () => properties.flush(),
-    refresh: () => properties.render()
+    refresh: () => properties.refresh()
   };
 }
 

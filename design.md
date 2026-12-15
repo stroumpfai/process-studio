@@ -619,7 +619,13 @@ source. Read-only; it's the reference while setting levels.
 - **File menu:** "Open file…" (`Ctrl+O`). In limited mode a line above it says that saving
   downloads a copy. Opening while there are unsaved changes shows the dialog of §9.3 first.
   There is no list of files: a page opened from disk can't read a folder (§12).
-- **⋯ menu:** New process, Save as…, About Process Studio.
+- **⋯ menu:** New process, Save as…, Report a problem…, About Process Studio.
+- **Report a problem…** (added for the pilot) shows technical details to copy into feedback:
+  version, build date, browser, window size, file mode, how the page was opened, diagram
+  counts, unsaved changes, the last five unexpected errors of the session. No file name and
+  nothing of the process: names and notes may be confidential.
+- **Fit on open:** a new or opened diagram is shown whole, at 100 % at most, clear of the
+  palette on the left (`src/ui/fit.js`; bpmn-js's own fit puts wide diagrams under it).
 
 ### 8.6 Palette
 

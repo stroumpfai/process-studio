@@ -223,6 +223,13 @@ click the browser's own dialogs. The real dialogs are tested by hand.
   notes, save in the shared folder, PNG into Confluence or slides.
 - Feedback is collected in one place; defects are fixed in the candidate as they come in.
 
+**Prepared (2026-12-15):** release candidate `1.0.0-rc.1`; `npm run release` builds the
+package (tool, one-page guide as HTML and PDF, example process, checksums) after running every
+automated test; *⋯ → Report a problem…* in the tool; the pilot kit with schedule, use-case
+coverage, feedback log, triage rules and debrief questions in [pilot/README.md](pilot/README.md).
+To do before the pilot starts: gates G1–G4, where the tool lives and where feedback goes
+(`pilot/pilot.config.json`), the pilot users.
+
 **Gate G5 checklist**
 
 - ☐ Every pilot user completed at least one real process.

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Process Studio – quick guide</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  :root { --text: #111827; --muted: #4b5563; --line: #e5e7eb; --accent: #0f766e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; font-size: 9.6pt; line-height: 1.38; color: var(--text); }
+  .page { max-width: 186mm; margin: 0 auto; padding: 10mm 0; }
+  @media print { .page { padding: 0; } }
+  header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--accent); padding-bottom: 3mm; margin-bottom: 4mm; }
+  h1 { font-size: 17pt; margin: 0; }
+  header p { margin: 0; color: var(--muted); }
+  h2 { font-size: 10.5pt; margin: 0 0 1.5mm; color: var(--accent); }
+  p { margin: 0 0 2mm; }
+  ol, ul { margin: 0 0 2mm; padding-left: 4.5mm; }
+  li { margin-bottom: 0.8mm; }
+  .cols { columns: 2; column-gap: 7mm; }
+  section { break-inside: avoid; margin-bottom: 3.5mm; }
+  kbd { font-family: Consolas, monospace; font-size: 8.4pt; border: 1px solid #d1d5db; border-bottom-width: 2px; border-radius: 3px; padding: 0 1.2mm; background: #f9fafb; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.8pt; }
+  td { padding: 0.7mm 1mm; vertical-align: top; border-bottom: 1px solid var(--line); }
+  .chip { display: inline-block; width: 8mm; text-align: center; border-radius: 5mm; font-weight: 700; font-size: 8pt; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .b1 { background: #4b5563; } .b2 { background: #1d4ed8; } .b3 { background: #fdba74; color: #111827; } .b4 { background: #c2410c; } .b5 { background: #7f1d1d; }
+  .band { color: var(--muted); font-size: 8pt; white-space: nowrap; }
+  .ai { display: inline-block; background: #7c3aed; color: #fff; font-weight: 700; font-size: 7.5pt; padding: 0 1.2mm; border-radius: 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .box { border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 2mm 3mm; background: #f9fafb; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Process Studio – quick guide</h1>
+    <p>Version {{VERSION}} · pilot</p>
+  </header>
+
+  <div class="cols">
+    <section>
+      <h2>What it is</h2>
+      <p>A BPMN process editor in one HTML file. You draw a process with lanes and steps and mark,
+      for each step, <strong>how much of it the AI does</strong>, from level 1 to 10. It works
+      offline: your files stay on your computer or in your shared folders.</p>
+      <p><strong>Start it:</strong> open <code>process-studio.html</code> from
+      {{TOOL_LOCATION}} in Edge or Chrome.</p>
+    </section>
+
+    <section>
+      <h2>Your first process</h2>
+      <ol>
+        <li><strong>⋯ → New process</strong> and give it a name. You get a pool with a
+          <em>Role</em> lane and an <em>AI agent</em> lane. Double-click a name to change it.</li>
+        <li><strong>Add steps:</strong> drag a task, event or gateway from the palette on the
+          left, or click a step and use the small icons next to it to add the next one.</li>
+        <li><strong>Connect</strong> with the arrow icon next to a step.</li>
+        <li><strong>Set a level:</strong> select a step and click 1–10 in the side panel, or
+          press <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> for 10. In a person's lane the level
+          is also written as an annotation next to the step.</li>
+        <li><strong>AI lane:</strong> select a lane and click <span class="ai">AI</span> next to
+          it, or use the switch in the side panel. Steps there without a level show a dashed
+          <em>L?</em>.</li>
+        <li><strong>Notes:</strong> select anything (or nothing, for the whole process) and
+          write in <em>Notes</em> in the side panel. They show on hover, not in the PNG.</li>
+        <li><strong>Save</strong> with <kbd>Ctrl</kbd>+<kbd>S</kbd>, then
+          <strong>Export PNG</strong> for Confluence, Word or slides.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>The ten levels</h2>
+      <table>
+        <tr><td><span class="chip b1">L1</span></td><td>Manual, no AI assistance</td><td class="band">Manual</td></tr>
+        <tr><td><span class="chip b2">L2</span></td><td>AI offers all alternatives</td><td class="band" rowspan="3">Decision support:<br>the human decides</td></tr>
+        <tr><td><span class="chip b2">L3</span></td><td>AI narrows to a few options</td></tr>
+        <tr><td><span class="chip b2">L4</span></td><td>AI suggests one option</td></tr>
+        <tr><td><span class="chip b3">L5</span></td><td>AI acts if the human approves</td><td class="band" rowspan="2">Shared: the human<br>approves or vetoes</td></tr>
+        <tr><td><span class="chip b3">L6</span></td><td>AI acts unless the human vetoes in time</td></tr>
+        <tr><td><span class="chip b4">L7</span></td><td>AI acts, then always informs</td><td class="band" rowspan="3">Automated: the<br>human is informed</td></tr>
+        <tr><td><span class="chip b4">L8</span></td><td>AI acts, informs only if asked</td></tr>
+        <tr><td><span class="chip b4">L9</span></td><td>AI acts, informs only if it decides to</td></tr>
+        <tr><td><span class="chip b5">L10</span></td><td>AI fully autonomous</td><td class="band">Autonomous</td></tr>
+      </table>
+      <p class="muted">The level belongs to the step, not to the lane. Gateways and events have no
+      level: set it on the step that makes the decision. The <em>Levels</em> tab of the side
+      panel explains each one.</p>
+    </section>
+
+    <section>
+      <h2>Files</h2>
+      <ul>
+        <li><strong>Open</strong> with <kbd>Ctrl</kbd>+<kbd>O</kbd>, or drop a <code>.bpmn</code>
+          file on the page.</li>
+        <li>The <strong>first save</strong> after opening shows the save dialog once, already on
+          that file: confirm with <em>Save</em> and <em>Replace</em>. Later saves go straight
+          into the file.</li>
+        <li>If someone changed the file in the meantime, you are asked before anything is
+          overwritten.</li>
+        <li><strong>⋯ → Save as</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) makes a
+          copy. An orange dot next to the name means unsaved changes.</li>
+        <li>If the status bar says <em>Limited mode</em>, saving downloads a copy to your
+          Downloads folder; move it where it belongs.</li>
+        <li>The file is standard BPMN 2.0: it also opens in Camunda Modeler and other BPMN tools.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Handy keys</h2>
+      <p><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo/redo ·
+      <kbd>Ctrl</kbd>+<kbd>E</kbd> export PNG · <kbd>Del</kbd> delete ·
+      <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> copy/paste · mouse wheel scrolls,
+      <kbd>Ctrl</kbd>+wheel zooms. Click the canvas first for the diagram keys. <em>Panel</em>
+      shows or hides the side panel.</p>
+    </section>
+
+    <section class="box">
+      <h2>During the pilot</h2>
+      <ul>
+        <li>Model <strong>at least one real process</strong> of yours, end to end: lanes, an AI
+          lane, levels, notes, saved in your shared folder, a PNG in a page or a slide.</li>
+        <li>To start, open <code>example-invoice-approval.bpmn</code> next to the tool.</li>
+        <li><strong>Something wrong or unclear?</strong> Use <strong>⋯ → Report a problem…</strong>,
+          copy the details and send them with what you did and a screenshot to
+          {{FEEDBACK}}. Ideas and "I didn't understand…" are just as welcome.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+</body>
+</html>

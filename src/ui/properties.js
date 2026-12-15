@@ -261,6 +261,8 @@ export function setupProperties(modeler, pane, { getFileName = () => '', onPendi
 
   return {
     render,
+    /** Renders again unless the user is typing in the panel. */
+    refresh: () => { if (!typing()) render(); },
     flush,
     get pending() { return pending; },
     focusNotes: () => notesField && notesField.focus()
