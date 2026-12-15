@@ -1,6 +1,5 @@
 // New-process template (design.md §7.1): one pool, a role lane and an AI lane.
-// The AI lane is only tinted here; the auto:aiLane attribute comes with the automation
-// namespace in phase 2, once its URI is decided (design.md §5.1).
+// The AI lane carries auto:aiLane (design.md §5.1) and the colour for other tools.
 
 import { AI_LANE_COLORS } from '../automation/levels.js';
 
@@ -17,6 +16,7 @@ export function newProcessXml(processName = 'New process') {
     xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
     xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0"
     xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0"
+    xmlns:auto="urn:process-studio:automation:1.0"
     id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
   <bpmn:collaboration id="Collaboration_1">
     <bpmn:participant id="Participant_1" name="${name}" processRef="Process_1" />
@@ -26,7 +26,7 @@ export function newProcessXml(processName = 'New process') {
       <bpmn:lane id="Lane_Role" name="Role">
         <bpmn:flowNodeRef>StartEvent_1</bpmn:flowNodeRef>
       </bpmn:lane>
-      <bpmn:lane id="Lane_AI" name="AI agent" />
+      <bpmn:lane id="Lane_AI" name="AI agent" auto:aiLane="true" />
     </bpmn:laneSet>
     <bpmn:startEvent id="StartEvent_1" name="Start" />
   </bpmn:process>

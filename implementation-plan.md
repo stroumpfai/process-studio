@@ -134,6 +134,11 @@ PNG (§10); `setLevel` and annotation commands, and annotation sync
 (§6.4, §6.5); level menu on the canvas (§6.6); side panel *Properties* and *Levels* tabs, level
 scale, notes field, status bar legend (§8.2–§8.4); `NotesService` (§6.8); level keys (§8.8).
 
+**Status (2026-12-15):** built. The automated part of G2 passes locally with `npm run verify`
+(17 integration cases in `scripts/integration.mjs`, run in CI too); the rest is in
+[test/manual.md](test/manual.md), section G2. The AI lane switch of the first-use check comes
+with phase 3: until then the template's *AI agent* lane is the AI lane.
+
 **Gate G2 checklist**
 
 - ☐ All automation and notes tests in design.md §14 pass in CI, including:

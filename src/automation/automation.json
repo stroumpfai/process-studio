@@ -1,0 +1,24 @@
+{
+  "name": "ProcessStudioAutomation",
+  "uri": "urn:process-studio:automation:1.0",
+  "prefix": "auto",
+  "xml": { "tagAlias": "lowerCase" },
+  "associations": [],
+  "types": [
+    {
+      "name": "AutomatedActivity",
+      "extends": [ "bpmn:Activity" ],
+      "properties": [ { "name": "level", "isAttr": true, "type": "Integer" } ]
+    },
+    {
+      "name": "AutomationLane",
+      "extends": [ "bpmn:Lane" ],
+      "properties": [ { "name": "aiLane", "isAttr": true, "type": "Boolean" } ]
+    },
+    {
+      "name": "GeneratedAnnotation",
+      "extends": [ "bpmn:TextAnnotation" ],
+      "properties": [ { "name": "generated", "isAttr": true, "type": "Boolean" } ]
+    }
+  ]
+}

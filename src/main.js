@@ -5,7 +5,7 @@ import { FallbackStore } from './files/FallbackStore.js';
 import { SingleFileStore } from './files/SingleFileStore.js';
 import { FileService, SAVED } from './files/FileService.js';
 import { DocumentController } from './files/DocumentController.js';
-import { exportPng } from './export/png.js';
+import { exportPng, exportSvg } from './export/png.js';
 import { setupMenu, closeAllMenus } from './ui/menus.js';
 import { setupSidePanel } from './ui/sidePanel.js';
 import { renderLegend, setMode, setSaved, timeOfDay } from './ui/statusBar.js';
@@ -28,17 +28,24 @@ const files = new FileService({
   }
 });
 const commandStack = modeler.get('commandStack');
+const panel = setupSidePanel(modeler, {
+  getFileName: () => doc.fileName,
+  onPendingChange: () => updateChrome()
+});
 
 let lastEvent = 'Not saved yet';
 let busy = false;
 
 // ---------- chrome ----------
 
+/** Unsaved: changes in the document, or notes being typed that are not committed yet (§6.8). */
+const unsaved = () => doc.dirty || panel.pending;
+
 function updateChrome() {
   $('file-name').textContent = doc.fileName;
-  $('dirty-dot').hidden = !doc.dirty;
-  document.title = `${doc.dirty ? '● ' : ''}${doc.fileName} – Process Studio`;
-  setSaved(doc.dirty ? 'Unsaved changes' : lastEvent);
+  $('dirty-dot').hidden = !unsaved();
+  document.title = `${unsaved() ? '● ' : ''}${doc.fileName} – Process Studio`;
+  setSaved(unsaved() ? 'Unsaved changes' : lastEvent);
   $('undo').disabled = !commandStack.canUndo();
   $('redo').disabled = !commandStack.canRedo();
 }
@@ -72,6 +79,8 @@ function action(fn) {
     if (busy || isDialogOpen()) return;
     busy = true;
     closeAllMenus();
+    // Commit a name or notes being typed in the side panel first.
+    panel.flush();
     try {
       await fn(...args);
     } finally {
@@ -133,12 +142,24 @@ async function openFile(file) {
       console.warn('Import warnings', warnings);
       showNotice(`Opened with ${warnings.length} warning${warnings.length > 1 ? 's' : ''}: some parts may not show. Details are in the browser console (F12).`, { kind: 'warning', timeout: 10000 });
     }
+    checkAutomation();
   } catch (err) {
     await showDialog({
       title: 'Cannot open this file',
       text: `${file.name} could not be opened. It may not be a BPMN 2.0 diagram, or it may be damaged. The diagram you had open is unchanged.\n\nDetails: ${err.message || err}`,
       buttons: [{ label: 'OK', value: true, primary: true }]
     });
+  }
+}
+
+/** Notices about automation data this version cannot use (design.md §5.4). */
+function checkAutomation() {
+  const { invalid, newerVersion } = modeler.get('automationService').checkImport(modeler.getDefinitions());
+  if (newerVersion) {
+    showNotice('This file was saved by a newer version of Process Studio. Levels are not shown.', { kind: 'warning', timeout: 12000 });
+  }
+  if (invalid) {
+    showNotice(`${invalid} step${invalid > 1 ? 's have' : ' has'} an automation level outside 1–10. ${invalid > 1 ? 'They show' : 'It shows'} no badge: set a level to correct ${invalid > 1 ? 'them' : 'it'}.`, { kind: 'warning', timeout: 12000 });
   }
 }
 
@@ -224,13 +245,11 @@ document.addEventListener('keydown', (e) => {
   // Always stop the browser's own Save page / Open file / search shortcuts.
   e.preventDefault();
   if (isDialogOpen()) return;
-  // Commit a name being typed in the side panel before saving or exporting.
-  const active = document.activeElement;
-  if (active && active.closest('#side-panel') && /^(INPUT|TEXTAREA)$/.test(active.tagName)) active.blur();
   run();
 }, true);
 
 window.addEventListener('beforeunload', (e) => {
+  panel.flush();
   if (doc.dirty) {
     e.preventDefault();
     e.returnValue = '';
@@ -261,12 +280,11 @@ window.addEventListener('drop', (e) => {
 
 renderLegend();
 updateMode();
-setupSidePanel(modeler);
 
 await doc.newProcess('New process');
 lastEvent = 'Not saved yet';
 updateChrome();
 
 // Hook for the smoke test and manual checks in the console.
-window.__processStudio = { modeler, doc, files, version: VERSION };
+window.__processStudio = { modeler, doc, files, panel, exportSvg: () => exportSvg(modeler), version: VERSION };
 document.documentElement.dataset.ready = 'true';

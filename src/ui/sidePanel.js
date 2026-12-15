@@ -1,13 +1,16 @@
-// Closable side panel with Properties and Levels tabs (design.md §8.3).
-// Phase 1: Properties shows the selected element and lets you rename it;
-// the automation level control and notes are added in phases 2 and 3.
+// Closable side panel with Properties and Levels tabs (design.md §8.2–§8.4).
 
 import { LEVELS, bandOf } from '../automation/levels.js';
 import { loadPrefs, savePrefs } from './prefs.js';
+import { setupProperties } from './properties.js';
 
 const $ = (id) => document.getElementById(id);
 
-export function setupSidePanel(modeler) {
+/**
+ * options: { getFileName(), onPendingChange(pending) }
+ * Returns { setOpen, showTab, open, flush(), pending, refresh() }.
+ */
+export function setupSidePanel(modeler, options = {}) {
   const panel = $('side-panel');
   const toggle = $('panel-toggle');
   const tabs = { properties: $('tab-properties'), levels: $('tab-levels') };
@@ -16,6 +19,8 @@ export function setupSidePanel(modeler) {
   const prefs = loadPrefs();
   let open = prefs.panelOpen !== false;
   let tab = prefs.panelTab === 'levels' ? 'levels' : 'properties';
+
+  const properties = setupProperties(modeler, panes.properties, options);
 
   const apply = () => {
     panel.hidden = !open;
@@ -31,10 +36,12 @@ export function setupSidePanel(modeler) {
   };
 
   const setOpen = (value) => {
+    if (!value) properties.flush();
     open = value;
     apply();
   };
   const showTab = (name) => {
+    if (name !== 'properties') properties.flush();
     tab = name;
     open = true;
     apply();
@@ -47,92 +54,39 @@ export function setupSidePanel(modeler) {
   });
   tabs.properties.addEventListener('click', () => showTab('properties'));
   tabs.levels.addEventListener('click', () => showTab('levels'));
-  $('side-panel').querySelector('[role=tablist]').addEventListener('keydown', (e) => {
+  panel.querySelector('[role=tablist]').addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
     showTab(tab === 'properties' ? 'levels' : 'properties');
     tabs[tab].focus();
   });
 
-  renderLevels(panes.levels);
-  const properties = setupProperties(modeler, panes.properties);
-
-  apply();
-  return { setOpen, showTab, get open() { return open; }, refresh: properties.render };
-}
-
-function setupProperties(modeler, pane) {
-  const eventBus = modeler.get('eventBus');
-  const selection = modeler.get('selection');
-  const modeling = modeler.get('modeling');
-
-  const render = () => {
-    const selected = selection.get();
-    pane.textContent = '';
-
-    if (selected.length === 0) {
-      pane.append(
-        heading('Nothing selected'),
-        para('Select a task, event or gateway on the canvas to see its properties.', 'muted')
-      );
-      return;
-    }
-    if (selected.length > 1) {
-      pane.append(heading(`${selected.length} elements selected`), para('Select one element to see its properties.', 'muted'));
-      return;
-    }
-
-    const element = selected[0];
-    const bo = element.businessObject;
-    pane.append(heading(friendlyType(bo.$type)));
-
-    if (hasName(bo)) {
-      const id = 'prop-name';
-      const label = document.createElement('label');
-      label.htmlFor = id;
-      label.className = 'field-label';
-      label.textContent = 'Name';
-      const input = document.createElement('textarea');
-      input.id = id;
-      input.className = 'field';
-      input.rows = 2;
-      input.value = bo.name || '';
-      input.addEventListener('change', () => {
-        const value = input.value.trim();
-        if (value !== (bo.name || '')) modeling.updateProperties(element, { name: value || undefined });
-      });
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
-          input.blur();
-        }
-      });
-      pane.append(label, input);
-    }
-
-    const meta = document.createElement('dl');
-    meta.className = 'meta';
-    meta.append(dt('ID'), dd(bo.id));
-    pane.append(meta);
-  };
-
-  eventBus.on(['selection.changed', 'import.done'], render);
-  eventBus.on('elements.changed', ({ elements }) => {
-    const selected = selection.get();
-    if (selected.length === 1 && elements.some((e) => e.id === selected[0].id)) {
-      // Do not rebuild while the user is typing in the name field.
-      if (!pane.contains(document.activeElement)) render();
-    }
+  // Context pad "Notes": open the panel on Properties and focus the notes field (§6.8).
+  modeler.get('eventBus').on('studio.notes.open', ({ element }) => {
+    const selection = modeler.get('selection');
+    if (selection.get().length !== 1 || selection.get()[0] !== element) selection.select(element);
+    showTab('properties');
+    properties.focusNotes();
   });
-  render();
-  return { render };
+
+  renderLevels(panes.levels);
+  apply();
+
+  return {
+    setOpen,
+    showTab,
+    get open() { return open; },
+    get pending() { return properties.pending; },
+    flush: () => properties.flush(),
+    refresh: () => properties.render()
+  };
 }
 
 function renderLevels(pane) {
   pane.textContent = '';
-  pane.append(
-    para('Levels of automation of decision and action selection (Parasuraman, Sheridan & Wickens, 2000). "The computer" is read as "the AI".', 'muted small')
-  );
+  const intro = document.createElement('p');
+  intro.className = 'muted small';
+  intro.textContent = 'Levels of automation of decision and action selection (Parasuraman, Sheridan & Wickens, 2000). "The computer" is read as "the AI". The level belongs to a step, not to a lane.';
   const list = document.createElement('ol');
   list.className = 'level-list';
   for (const l of LEVELS) {
@@ -154,20 +108,5 @@ function renderLevels(pane) {
     li.append(chip, body);
     list.append(li);
   }
-  pane.append(list);
+  pane.append(intro, list);
 }
-
-function hasName(bo) {
-  return !bo.$instanceOf('bpmn:Process') && !bo.$instanceOf('bpmn:Collaboration') &&
-    !bo.$instanceOf('bpmn:TextAnnotation') && 'name' in bo.$descriptor.propertiesByName;
-}
-
-export function friendlyType(type) {
-  const words = String(type).replace(/^bpmn:/, '').replace(/([a-z])([A-Z])/g, '$1 $2').split(' ');
-  return words.map((w, i) => (i === 0 ? w : w.toLowerCase())).join(' ');
-}
-
-const heading = (text) => Object.assign(document.createElement('h3'), { className: 'pane-title', textContent: text });
-const para = (text, cls = '') => Object.assign(document.createElement('p'), { className: cls, textContent: text });
-const dt = (text) => Object.assign(document.createElement('dt'), { textContent: text });
-const dd = (text) => Object.assign(document.createElement('dd'), { textContent: text });

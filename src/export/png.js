@@ -1,4 +1,5 @@
-// PNG export (design.md §10): modeler.saveSVG() -> image -> canvas at 2x on white.
+// PNG export (design.md §10): modeler.saveSVG() -> tool-only graphics removed -> image ->
+// canvas at 2x on white.
 
 export const MAX_SIDE = 16384;
 export const MAX_AREA = 100e6;
@@ -20,9 +21,24 @@ export function svgSize(svgText) {
   throw new Error('Cannot read the diagram size');
 }
 
+/**
+ * Removes tool-only graphics (the L? placeholder, notes markers: data-ps-export="omit") and
+ * notes tooltips from the SVG (design.md §10, decisions 28 and 29).
+ */
+export function stripToolOnly(svgText, parser = new DOMParser()) {
+  const doc = parser.parseFromString(svgText, 'image/svg+xml');
+  doc.querySelectorAll('[data-ps-export="omit"], title').forEach((n) => n.remove());
+  return new XMLSerializer().serializeToString(doc);
+}
+
+/** The diagram as it goes into the PNG: SVG without tool-only graphics. */
+export async function exportSvg(modeler) {
+  return stripToolOnly((await modeler.saveSVG()).svg);
+}
+
 /** Renders the modeler's diagram to a PNG blob. Returns { blob, scale, scaledDown, width, height }. */
 export async function exportPng(modeler) {
-  const { svg } = await modeler.saveSVG();
+  const svg = await exportSvg(modeler);
   const { w, h } = svgSize(svg);
   const scale = computeScale(w, h);
   const width = Math.ceil(w * scale);

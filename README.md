@@ -5,8 +5,9 @@ Spec: [process-studio.md](process-studio.md) · Design: [design.md](design.md) �
 Plan: [implementation-plan.md](implementation-plan.md).
 
 Status: G0 passed (2026-12-14): **single-file mode**, files opened and saved through the
-browser's dialogs (design.md §9, §12). Phase 1 (skeleton) and phase 4 (single-file mode) are
-built and wait for gates G1 and G4 ([test/manual.md](test/manual.md)).
+browser's dialogs (design.md §9, §12). Phase 1 (skeleton), phase 2 (automation levels and
+notes) and phase 4 (single-file mode) are built and wait for gates G1, G2 and G4
+([test/manual.md](test/manual.md)). Next: phase 3 (AI lane switch, lane order, palette).
 
 ## Commands
 
@@ -17,6 +18,7 @@ built and wait for gates G1 and G4 ([test/manual.md](test/manual.md)).
 | `npm test` | Unit tests (Vitest) |
 | `npm run build` | Builds `dist/process-studio.html` and runs the build check |
 | `npm run smoke` | Opens the built file from disk in installed Edge and runs the main flows in both file modes. `PS_BROWSER=chrome` for Chrome, `PS_HEADED=1` to watch |
+| `npm run integration` | Levels, annotations and notes in the built file (17 cases), same browser options as the smoke test |
 | `npm run verify` | All of the above, in order |
 
 The PoC page `poc/fs-access-poc.html` needs no build: open it directly.
@@ -26,13 +28,16 @@ The PoC page `poc/fs-access-poc.html` needs no build: open it directly.
 ```
 index.html               app shell (layout B)
 src/main.js              wiring: actions, shortcuts, unsaved-changes guard
-src/modeler.js           bpmn-js set-up (custom modules join in phases 2–3)
-src/automation/levels.js level texts and band colours, single source
+src/modeler.js           bpmn-js set-up with the Process Studio modules
+src/automation/          levels (texts, colours), moddle descriptor, commands, annotation sync,
+                         context pad, level menu and keys
+src/notes/               notes as bpmn:documentation, tooltips
+src/render/              badges, L? placeholder, AI tag, notes marker
 src/files/               file flows (FileService), dialog and download stores, document state
 src/export/png.js        PNG export at 2x, scaled down for large diagrams
 src/templates/           new-process template
 src/ui/                  menus, side panel, status bar, dialogs, notices, preferences
-scripts/                 build check and smoke test
+scripts/                 build check, integration and smoke tests
 test/unit, test/fixtures unit tests and sample files
 poc/                     phase 0 page
 ```

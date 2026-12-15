@@ -141,6 +141,45 @@ in both modes.
 - ☐ *Levels* tab: the ten levels with their band colours. Status bar: the five bands.
 - ☐ **⋯ → About**: version and bpmn-js licence notice.
 
+---
+
+## G2: levels and notes
+
+Automated part: `npm run verify` also runs `scripts/integration.mjs` (levels, annotations,
+undo, notes, copy/paste, reopen, invalid levels, PNG without tool-only graphics).
+
+### 6. Levels
+
+- ☐ Select a step in *Role*: the side panel shows the scale 1–10. Click 5: an orange `L5`
+  badge on the step, an annotation "Automation L5: …" linked to it, the meaning below the
+  scale. Ctrl+Z removes both at once; Ctrl+Y brings both back.
+- ☐ With the step selected, press 8, then 0: the badge becomes `L8`, then `L10`, and the
+  annotation text follows.
+- ☐ The `L` entry of the context pad (next to the step when selected) opens the level menu;
+  the current level has a ✓.
+- ☐ A new step in *AI agent* shows a dashed `L?`. Setting a level shows the badge and adds no
+  annotation; *Show as annotation* adds it.
+- ☐ Edit the text of a generated annotation by double-clicking it, then change the level: your
+  text stays.
+- ☐ Delete a step with an annotation: the annotation goes too.
+- ☐ Select a gateway: no scale, a hint to set the level on the deciding step.
+
+### 7. Notes
+
+- ☐ Type notes for a step, a lane, the pool, and the process (nothing selected). A small page
+  icon appears on the step, lane or pool; hovering the element shows the notes.
+- ☐ While typing, the orange dot shows unsaved changes. Press Ctrl+S without leaving the
+  field: the notes are in the saved file.
+- ☐ The ¶ entry of the context pad opens the panel (even when closed) on the notes field.
+
+### 8. PNG and other tools
+
+- ☐ Export PNG: badges, annotations and the AI tag show; `L?` and the notes icons do not.
+- ☐ Open the saved file in Camunda Modeler: diagram, annotations, notes (as documentation)
+  and the lane are there. Save it there, reopen it here: the levels are still there.
+- ☐ Keyboard only: Tab reaches the scale, *Clear level*, *Show as annotation* and the notes
+  field; Space/Enter sets a level.
+
 ### What to report
 
 - Browser and version (from *About* in the browser menu), Windows version.

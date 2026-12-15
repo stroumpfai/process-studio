@@ -16,6 +16,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: npm run integration
+        env:
+          PS_BROWSER: chrome
       - run: npm run smoke
         env:
           PS_BROWSER: chrome

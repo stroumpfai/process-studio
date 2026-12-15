@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { BpmnModdle } from 'bpmn-moddle';
 import { newProcessXml } from '../../src/templates/newProcess.js';
+import automation from '../../src/automation/automation.json';
 
 const fixture = readFileSync(new URL('../fixtures/camunda-modeler.bpmn', import.meta.url), 'utf8');
 
@@ -43,5 +44,55 @@ describe('round trip of a Camunda Modeler file', () => {
     expect(xml).toContain('modeler:executionPlatform="Camunda Platform"');
     expect(xml).toContain('<bpmn:documentation>Check amount, supplier and order number.</bpmn:documentation>');
     expect(xml).toContain('${approved}');
+  });
+});
+
+describe('automation extension (design.md §5)', () => {
+  const withAuto = () => new BpmnModdle({ auto: automation });
+  const task = (attrs) => `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:auto="urn:process-studio:automation:1.0" id="D" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="P"><bpmn:task id="T" ${attrs} /><bpmn:exclusiveGateway id="G" /></bpmn:process>
+</bpmn:definitions>`;
+  const find = (root, id) => root.rootElements[0].flowElements.find((e) => e.id === id);
+
+  it('reads the AI lane of the template', async () => {
+    const { rootElement, warnings } = await withAuto().fromXML(newProcessXml());
+    expect(warnings).toEqual([]);
+    const lanes = rootElement.rootElements.find((e) => e.$type === 'bpmn:Process').laneSets[0].lanes;
+    expect(lanes.map((l) => l.get('auto:aiLane'))).toEqual([undefined, true]);
+  });
+
+  it('reads and writes auto:level as an integer', async () => {
+    const moddle = withAuto();
+    const { rootElement } = await moddle.fromXML(task('auto:level="7"'));
+    const t = find(rootElement, 'T');
+    expect(t.get('auto:level')).toBe(7);
+    t.set('auto:level', 3);
+    const { xml } = await moddle.toXML(rootElement);
+    expect(xml).toContain('auto:level="3"');
+  });
+
+  it('omits a cleared level', async () => {
+    const moddle = withAuto();
+    const { rootElement } = await moddle.fromXML(task('auto:level="7"'));
+    find(rootElement, 'T').set('auto:level', undefined);
+    const { xml } = await moddle.toXML(rootElement);
+    expect(xml).not.toContain('auto:level');
+  });
+
+  it('keeps an out-of-range level as it is', async () => {
+    const moddle = withAuto();
+    const { rootElement } = await moddle.fromXML(task('auto:level="12"'));
+    const { xml } = await moddle.toXML(rootElement);
+    expect(xml).toContain('auto:level="12"');
+  });
+
+  it('keeps the namespace of a newer version on save', async () => {
+    const xml2 = task('xmlns:auto2="urn:process-studio:automation:2.0" auto2:level="4"');
+    const moddle = withAuto();
+    const { rootElement } = await moddle.fromXML(xml2);
+    const { xml } = await moddle.toXML(rootElement);
+    expect(xml).toContain('urn:process-studio:automation:2.0');
+    expect(xml).toContain('auto2:level="4"');
   });
 });

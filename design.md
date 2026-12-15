@@ -285,7 +285,9 @@ Rules:
 
 - **Validation on import.** A `auto:level` that is not an integer 1–10 is ignored for display
   (no badge) and reported once in a notice; it is left in the file untouched until the user
-  sets a level on that step.
+  sets a level on that step. One exception, from bpmn-moddle: a value that is not a number
+  (`auto:level="abc"`) is read as `NaN` and written back as `"NaN"`; integers out of range
+  (`12`) are written back unchanged.
 - **Files from other tools** have no `auto:` attributes. They open normally, with no levels.
 - **Files from a newer version** (a different `auto` namespace, e.g. `urn:process-studio:automation:2.0`): bpmn-js
   keeps unknown attributes in `$attrs` and writes them back on save, so no data is lost. The
@@ -393,8 +395,10 @@ The default is applied **only when a level is first set**. Later, moving the ste
 lane doesn't add or remove its annotation: the user's choice stands.
 
 `setAnnotation(element, true)` creates a `bpmn:TextAnnotation` with `auto:generated = true` and
-the text from `annotationText(level)`, placed 40 px right of and 70 px above the step
-(clamped inside the pool), and connects it with `modeling.connect(step, annotation)` (the
+the text from `annotationText(level)`, 170 × 46 px, placed at one of three spots: above and to the right of the step,
+to its right, below and to the right. It takes the first spot that covers no other shape and
+stays inside the step's lane, else the first such spot inside the pool, else the spot to the
+right. It never covers the step or its badge. It then connects it with `modeling.connect(step, annotation)` (the
 association goes from the step to the annotation). `setAnnotation(element, false)` removes
 it.
 
