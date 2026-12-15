@@ -283,6 +283,9 @@ button { font: inherit; color: inherit; }
 .link-button { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; text-decoration: underline; font-size: 12px; }
 .check-row { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
 .check-row input:disabled + label { color: var(--muted); }
+.check-row.first { margin-top: 0; }
+.button-row { display: flex; gap: 6px; margin-top: 10px; }
+.small-button { padding: 4px 10px; font-size: 12px; }
 
 .ai-tag {
   display: inline-block;
@@ -309,6 +312,18 @@ button { font: inherit; color: inherit; }
   color: #374151;
 }
 .djs-context-pad .entry.ps-pad-notes { font-size: 14px; }
+.djs-context-pad .entry.ps-pad-ai,
+.djs-context-pad .entry.ps-pad-move {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-weight: 700;
+  color: #374151;
+}
+.djs-context-pad .entry.ps-pad-ai { font-size: 10px; color: #7c3aed; }
+.djs-context-pad .entry.ps-pad-ai.ps-on { background: #7c3aed; color: #fff; border-radius: 3px; }
+.djs-context-pad .entry.ps-pad-move { font-size: 15px; }
 .djs-popup .entry.ps-current { font-weight: 700; background: var(--bg-soft); }
 
 /* ---------- status bar ---------- */

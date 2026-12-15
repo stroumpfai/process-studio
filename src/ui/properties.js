@@ -24,6 +24,8 @@ export function setupProperties(modeler, pane, { getFileName = () => '', onPendi
   const automation = modeler.get('automationService');
   const notes = modeler.get('notesService');
   const elementRegistry = modeler.get('elementRegistry');
+  const lanes = modeler.get('aiLaneService');
+  const popupMenu = modeler.get('popupMenu');
 
   let pending = false;
   let notesField = null;
@@ -136,6 +138,24 @@ export function setupProperties(modeler, pane, { getFileName = () => '', onPendi
     return section;
   }
 
+  function laneSection(lane) {
+    const section = h('section', { className: 'prop-section' });
+    const id = 'prop-ai-lane';
+    const box = h('input', { type: 'checkbox', id, checked: isAiLane(lane) });
+    box.addEventListener('change', () => lanes.setAiLane(lane, box.checked));
+    section.append(h('div', { className: 'check-row first' }, box, h('label', { htmlFor: id }, 'AI lane ', h('span', { className: 'ai-tag', textContent: 'AI' }))),
+      h('p', { className: 'muted small help', textContent: 'For the steps an AI agent does itself. The lane is tinted, in other BPMN tools too.' }));
+    const row = h('div', { className: 'button-row' });
+    for (const [direction, label] of [['up', 'Move up'], ['down', 'Move down']]) {
+      const btn = h('button', { type: 'button', className: 'button small-button', id: 'lane-' + direction, textContent: label,
+        disabled: !lanes.canMove(lane, direction) });
+      btn.addEventListener('click', () => lanes.move(lane, direction));
+      row.append(btn);
+    }
+    section.append(row);
+    return section;
+  }
+
   function laneLine(element) {
     const lane = laneOf(element, elementRegistry);
     if (!lane) return null;
@@ -156,7 +176,7 @@ export function setupProperties(modeler, pane, { getFileName = () => '', onPendi
       h('dl', { className: 'meta' }, h('dt', { textContent: 'File' }), h('dd', { textContent: getFileName() })),
       h('p', { className: 'muted small', textContent: `${plural(counts.pools, 'pool')}, ${plural(counts.lanes, 'lane')}, ${plural(counts.steps, 'step')}.` }),
       target.businessObject ? notesSection(target, 'What this process is for, its scope, owner, open points…') : '',
-      h('p', { className: 'muted small hint', textContent: 'Select a step to set its automation level, or press 1–9 and 0 for 10 with the step selected. Close this panel with × to give the diagram more room.' })
+      h('p', { className: 'muted small hint', textContent: 'Select a step to set its automation level (or press 1–9, and 0 for 10), or a lane to mark it as an AI lane. Close this panel with × to give the diagram more room.' })
     );
   }
 
@@ -165,7 +185,12 @@ export function setupProperties(modeler, pane, { getFileName = () => '', onPendi
     if (canHaveLevel(element)) {
       pane.append(h('h3', { className: 'pane-title', textContent: bo.name || friendlyType(bo.$type) }),
         h('div', { className: 'muted small', textContent: friendlyType(bo.$type) }), laneLine(element));
-      pane.append(...nameField(element), levelSection([element]),
+      const change = h('button', { type: 'button', className: 'link-button', id: 'change-type', textContent: 'Change type…' });
+      change.addEventListener('click', () => {
+        const r = change.getBoundingClientRect();
+        popupMenu.open(element, 'bpmn-replace', { x: r.left, y: r.bottom + 4 }, { title: 'Change element', search: true });
+      });
+      pane.append(change, ...nameField(element), levelSection([element]),
         notesSection(element, 'What happens in this step: rules, systems, people involved…'));
       return;
     }
@@ -173,16 +198,17 @@ export function setupProperties(modeler, pane, { getFileName = () => '', onPendi
       const steps = (bo.flowNodeRef || []).filter((n) => n.$instanceOf('bpmn:Activity')).length;
       pane.append(h('h3', { className: 'pane-title', textContent: bo.name || 'Lane' }),
         h('div', { className: 'muted small', textContent: `Lane · ${steps} step${steps === 1 ? '' : 's'}` }));
-      if (isAiLane(element)) pane.append(h('p', { className: 'small' }, h('span', { className: 'ai-tag', textContent: 'AI' }), ' AI lane: for the steps an AI agent does itself.'));
-      pane.append(...nameField(element),
+      pane.append(...nameField(element), laneSection(element),
         h('p', { className: 'muted small hint', textContent: 'The automation level belongs to each step, not to the lane.' }),
         notesSection(element, 'Who or what this lane stands for…'));
       return;
     }
     if (is(element, 'bpmn:Participant')) {
       pane.append(h('h3', { className: 'pane-title', textContent: bo.name || 'Pool' }),
-        h('div', { className: 'muted small', textContent: 'Pool' }), ...nameField(element),
-        notesSection(element, 'Who this pool stands for…'));
+        h('div', { className: 'muted small', textContent: 'Pool' }), ...nameField(element));
+      const add = h('button', { type: 'button', className: 'button small-button', id: 'pool-add-lane', textContent: 'Add lane' });
+      add.addEventListener('click', () => modeling.addLane(element, 'bottom'));
+      pane.append(h('div', { className: 'button-row' }, add), notesSection(element, 'Who this pool stands for…'));
       return;
     }
     if (is(element, 'bpmn:TextAnnotation')) {

@@ -171,6 +171,11 @@ spike.
 
 Work: `AiLaneService` (§7.3), `LaneMoveHandler` (§7.4), palette (§8.6), context pad (§8.7).
 
+**Status (2026-12-15):** built. The spike on lane reordering worked within the phase, so
+reordering is in the MVP (design.md §7.4). The automated part of G3 passes locally with
+`npm run verify` (10 lane and palette cases in `scripts/integration.mjs`); the rest is in
+[test/manual.md](test/manual.md), section G3.
+
 **Gate G3 checklist**
 
 - ☐ Lane tests in §14 pass: AI lane on and off (attribute and both colour formats), move up

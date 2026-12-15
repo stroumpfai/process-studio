@@ -63,7 +63,27 @@ function pageHelpers() {
     redo() { this.s('commandStack').redo(); },
     select(ids) { this.s('selection').select([].concat(ids).map((i) => this.el(i))); },
     count(type) { return this.s('elementRegistry').filter((e) => e.type === type).length; },
-    async xml() { return (await window.__processStudio.doc.serialize()).xml; }
+    async xml() { return (await window.__processStudio.doc.serialize()).xml; },
+    /** Lane ids of a lane set, in XML order, and top to bottom on the canvas. */
+    lanes(parentId) {
+      const shapes = this.s('elementRegistry').filter((e) => e.type === 'bpmn:Lane' && e.parent.id === parentId);
+      const set = shapes[0].businessObject.$parent.lanes.map((l) => l.id);
+      return { xml: set, canvas: shapes.sort((a, b) => a.y - b.y).map((l) => l.id) };
+    },
+    /** The innermost lane a step is drawn in, and the lane whose flowNodeRef lists it. */
+    where(id) {
+      const step = this.el(id);
+      const cy = step.y + step.height / 2;
+      const lanes = this.s('elementRegistry').filter((e) => e.type === 'bpmn:Lane' && cy > e.y && cy < e.y + e.height);
+      const drawn = lanes.sort((a, b) => a.height - b.height)[0];
+      const ref = this.s('elementRegistry').filter((e) => e.type === 'bpmn:Lane' &&
+        (e.businessObject.flowNodeRef || []).includes(step.businessObject)).sort((a, b) => a.height - b.height)[0];
+      return { drawn: drawn && drawn.id, ref: ref && ref.id };
+    },
+    snapshot() {
+      return this.s('elementRegistry').filter((e) => e.type !== 'label').map((e) =>
+        e.waypoints ? [e.id, e.waypoints.map((p) => [Math.round(p.x), Math.round(p.y)])] : [e.id, e.x, e.y, e.width, e.height]);
+    }
   };
 }
 
@@ -357,6 +377,187 @@ test('PNG export leaves out L? placeholders and tooltips, keeps badges and AI ta
   check(!svg.includes('Secret notes'), 'no notes text');
   check(svg.includes('data-ps-badge="7"'), 'badge kept');
   check(svg.includes('data-ps-ai-tag'), 'AI tag kept');
+});
+
+// ---------- lanes and palette (phase 3) ----------
+
+test('mark and unmark an AI lane: attribute, both colour formats, tag, L?, one undo step', async ({ t }) => {
+  await t(() => { __t.addTask('R1', 'Lane_Role'); });
+  eq(await t(() => __t.badge('R1')), null, 'no placeholder before');
+  const before = await t(() => __t.stack());
+  await t(() => __t.s('aiLaneService').setAiLane(__t.el('Lane_Role'), true));
+  eq(await t(() => __t.stack()), before + 1, 'one undo step');
+  eq(await t(() => __t.el('Lane_Role').businessObject.get('auto:aiLane')), true, 'attribute');
+  eq(await t(() => __t.badge('R1')), '?', 'L? on its steps');
+  check(await t(() => !!__t.s('elementRegistry').getGraphics('Lane_Role').querySelector('[data-ps-ai-tag]')), 'AI tag');
+  const xml = await t(() => __t.xml());
+  const di = xml.match(/<bpmndi:BPMNShape id="Lane_Role_di"[^>]*>/)[0];
+  for (const a of ['bioc:fill="#f5f3ff"', 'bioc:stroke="#7c3aed"', 'color:background-color="#f5f3ff"', 'color:border-color="#7c3aed"']) {
+    check(di.includes(a), 'missing ' + a + ' in ' + di);
+  }
+  await t(() => __t.undo());
+  eq(await t(() => __t.el('Lane_Role').businessObject.get('auto:aiLane')), undefined, 'undo: attribute');
+  eq(await t(() => __t.badge('R1')), null, 'undo: no placeholder');
+  check(await t(() => !__t.s('elementRegistry').getGraphics('Lane_Role').querySelector('[data-ps-ai-tag]')), 'undo: no tag');
+  // Unmark the template's AI lane: colour gone in both formats.
+  await t(() => __t.s('aiLaneService').setAiLane(__t.el('Lane_AI'), false));
+  const xml2 = await t(() => __t.xml());
+  const di2 = xml2.match(/<bpmndi:BPMNShape id="Lane_AI_di"[^>]*>/)[0];
+  check(!/bioc:|color:/.test(di2), 'colours removed: ' + di2);
+  check(!xml2.includes('auto:aiLane'), 'attribute removed');
+});
+
+test('marking a lane keeps the levels and annotations of its steps', async ({ t }) => {
+  await t(() => { __t.addTask('R1', 'Lane_Role'); __t.setLevel('R1', 4); __t.s('aiLaneService').setAiLane(__t.el('Lane_Role'), true); });
+  eq(await t(() => __t.level('R1')), 4, 'level');
+  check((await t(() => __t.annotation('R1'))).generated, 'annotation kept');
+});
+
+test('a step moved into the AI lane gets the L? placeholder', async ({ t }) => {
+  await t(() => __t.addTask('R1', 'Lane_Role'));
+  await t(() => __t.s('modeling').moveElements([__t.el('R1')], { x: 0, y: 150 }));
+  eq(await t(() => __t.where('R1')), { drawn: 'Lane_AI', ref: 'Lane_AI' }, 'in AI lane');
+  eq(await t(() => __t.badge('R1')), '?', 'placeholder');
+});
+
+test('move lanes up and down in a pool of 4 lanes: contents follow, XML order, one undo step', async ({ t }) => {
+  await t(() => {
+    const m = __t.s('modeling');
+    m.addLane(__t.el('Lane_AI'), 'bottom');
+    m.addLane(__t.el('Lane_AI'), 'bottom');
+  });
+  const ids = (await t(() => __t.lanes('Participant_1'))).canvas;
+  eq(ids.length, 4, 'four lanes');
+  // Different heights, steps in every lane, connections across lanes, an annotation.
+  await t((laneIds) => {
+    const m = __t.s('modeling');
+    const l3 = __t.el(laneIds[2]);
+    m.resizeLane(l3, { x: l3.x, y: l3.y, width: l3.width, height: 240 }, false);
+    let n = 0;
+    for (const laneId of laneIds) for (const x of [330, 500, 670]) __t.addTask('S' + (++n), laneId, x);
+    for (let i = 1; i < n; i++) m.connect(__t.el('S' + i), __t.el('S' + (i + 1)));
+    __t.setLevel('S8', 5);
+  }, ids);
+  const where = async () => t(() => Object.fromEntries([...Array(12)].map((_, i) => ['S' + (i + 1), __t.where('S' + (i + 1))])));
+  const placesBefore = await where();
+  for (const [id, w] of Object.entries(placesBefore)) eq(w.drawn, w.ref, 'set-up ' + id);
+  const snap = await t(() => __t.snapshot());
+  const annBefore = await t(() => { const a = __t.el(__t.annotation('S8').id); return a.y - __t.el('S8').y; });
+
+  const stack = await t(() => __t.stack());
+  await t((id) => __t.s('aiLaneService').move(__t.el(id), 'up'), ids[2]);
+  eq(await t(() => __t.stack()), stack + 1, 'one undo step');
+  const after = await t(() => __t.lanes('Participant_1'));
+  eq(after.canvas, [ids[0], ids[2], ids[1], ids[3]], 'canvas order');
+  eq(after.xml, after.canvas, 'XML order follows');
+  const placesAfter = await where();
+  eq(placesAfter, placesBefore, 'every step stays in its lane');
+  eq(await t(() => { const a = __t.el(__t.annotation('S8').id); return a.y - __t.el('S8').y; }), annBefore, 'annotation moved with its step');
+  const geometry = await t(() => {
+    const p = __t.el('Participant_1');
+    const ls = __t.s('elementRegistry').filter((e) => e.type === 'bpmn:Lane').sort((a, b) => a.y - b.y);
+    return { top: ls[0].y === p.y, bottom: ls[ls.length - 1].y + ls[ls.length - 1].height === p.y + p.height,
+      gaps: ls.slice(1).every((l, i) => l.y === ls[i].y + ls[i].height) };
+  });
+  eq(geometry, { top: true, bottom: true, gaps: true }, 'lanes tile the pool');
+
+  await t((id) => __t.s('aiLaneService').move(__t.el(id), 'down'), ids[0]);
+  eq((await t(() => __t.lanes('Participant_1'))).canvas, [ids[2], ids[0], ids[1], ids[3]], 'second move');
+  eq(await where(), placesBefore, 'still in their lanes');
+
+  await t(() => { __t.undo(); __t.undo(); });
+  eq(await t(() => __t.snapshot()), snap, 'undo restores every position');
+  eq((await t(() => __t.lanes('Participant_1'))).xml, ids, 'undo restores XML order');
+  await t(() => { __t.redo(); });
+  eq((await t(() => __t.lanes('Participant_1'))).canvas, [ids[0], ids[2], ids[1], ids[3]], 'redo');
+  eq(await where(), placesBefore, 'redo: still in their lanes');
+
+  eq(await t((id) => __t.s('aiLaneService').canMove(__t.el(id), 'up'), ids[0]), false, 'top lane cannot move up');
+  eq(await t((id) => __t.s('aiLaneService').canMove(__t.el(id), 'down'), ids[3]), false, 'bottom lane cannot move down');
+
+  // Saved and reopened: same order and membership.
+  const xml = await t(() => __t.xml());
+  await t((x) => window.__processStudio.doc.openText('lanes.bpmn', x), xml);
+  eq((await t(() => __t.lanes('Participant_1'))).canvas, [ids[0], ids[2], ids[1], ids[3]], 'after reopen');
+  eq(await where(), placesBefore, 'after reopen: in their lanes');
+});
+
+test('a generated annotation outside its step\'s lane moves with the step', async ({ t }) => {
+  // Role lane is too low for the annotation: it goes below the step, into the AI lane.
+  await t(() => { __t.addTask('T1', 'Lane_Role', 330); __t.addTask('G1', 'Lane_Role', 560, 'bpmn:ExclusiveGateway'); __t.setLevel('T1', 5); });
+  const rel = () => t(() => { const a = __t.el(__t.annotation('T1').id); const s = __t.el('T1'); return [a.x - s.x, a.y - s.y]; });
+  const before = await rel();
+  check(await t(() => { const a = __t.el(__t.annotation('T1').id); return a.y + a.height > __t.el('Lane_Role').y + __t.el('Lane_Role').height; }), 'set-up: annotation crosses into the AI lane');
+  await t(() => __t.s('aiLaneService').move(__t.el('Lane_Role'), 'down'));
+  eq(await rel(), before, 'annotation kept its place next to the step');
+});
+
+test('nested lanes move inside their parent lane', async ({ t }) => {
+  await t(() => __t.s('modeling').splitLane(__t.el('Lane_Role'), 2));
+  const kids = (await t(() => __t.lanes('Lane_Role'))).canvas;
+  eq(kids.length, 2, 'two child lanes');
+  await t((k) => { __t.addTask('N1', k[0], 450); __t.addTask('N2', k[1], 450); }, kids);
+  const before = await t(() => [__t.where('N1'), __t.where('N2')]);
+  eq(before.map((w) => w.drawn), kids, 'set-up');
+  await t((k) => __t.s('aiLaneService').move(__t.el(k[1]), 'up'), kids);
+  eq((await t(() => __t.lanes('Lane_Role'))).canvas, [kids[1], kids[0]], 'swapped');
+  eq(await t(() => [__t.where('N1'), __t.where('N2')]), before, 'steps follow');
+  eq((await t(() => __t.lanes('Participant_1'))).canvas, ['Lane_Role', 'Lane_AI'], 'outer lanes unchanged');
+});
+
+test('palette has exactly the planned entries', async ({ page }) => {
+  const actions = await page.$$eval('.djs-palette .entry', (es) => es.map((e) => e.getAttribute('data-action')));
+  eq(actions, ['hand-tool', 'lasso-tool', 'space-tool', 'global-connect-tool',
+    'create.start-event', 'create.intermediate-event', 'create.intermediate-timer-event',
+    'create.intermediate-message-event', 'create.end-event',
+    'create.exclusive-gateway', 'create.parallel-gateway',
+    'create.task', 'create.subprocess-expanded',
+    'create.participant-expanded', 'create.text-annotation'], 'palette');
+});
+
+test('palette creates a timer event, a parallel gateway and an annotation', async ({ page, t }) => {
+  for (const [action, type, x] of [['create.intermediate-timer-event', 'bpmn:IntermediateCatchEvent', 420],
+    ['create.parallel-gateway', 'bpmn:ParallelGateway', 560], ['create.text-annotation', 'bpmn:TextAnnotation', 700]]) {
+    const lane = await t(() => { const l = __t.el('Lane_Role'); const r = __t.s('canvas').getContainer().getBoundingClientRect(); const vb = __t.s('canvas').viewbox(); return { r, vb, y: l.y + l.height / 2 }; });
+    await page.click(`.djs-palette [data-action="${action}"]`);
+    const sx = lane.r.left + (x - lane.vb.x) * lane.vb.scale;
+    const sy = lane.r.top + (lane.y - lane.vb.y) * lane.vb.scale;
+    await page.mouse.move(sx - 5, sy);
+    await page.mouse.move(sx, sy);
+    await page.mouse.down();
+    await page.mouse.up();
+    eq(await t((ty) => __t.count(ty), type), 1, 'created ' + type);
+  }
+  eq(await t(() => __t.s('elementRegistry').filter((e) => e.type === 'bpmn:IntermediateCatchEvent')[0]
+    .businessObject.eventDefinitions[0].$type), 'bpmn:TimerEventDefinition', 'timer');
+});
+
+test('lane context pad: AI switch and move entries; side panel lane controls', async ({ page, t }) => {
+  await t(() => { __t.select('Lane_Role'); __t.s('contextPad').open(__t.el('Lane_Role')); });
+  await page.locator('.djs-context-pad [data-action="ps-ai-lane"]').waitFor();
+  check(await page.locator('.djs-context-pad [data-action="ps-lane-down"]').count() === 1, 'move down entry');
+  check(await page.locator('.djs-context-pad [data-action="ps-lane-up"]').count() === 0, 'no move up for the top lane');
+  await page.click('.djs-context-pad [data-action="ps-ai-lane"]');
+  eq(await t(() => __t.el('Lane_Role').businessObject.get('auto:aiLane')), true, 'marked from the pad');
+  await t(() => { __t.s('contextPad').close(); __t.select([]); __t.select('Lane_Role'); });
+  check(await page.locator('#prop-ai-lane').isChecked(), 'panel shows the AI lane');
+  check(await page.locator('#lane-up').isDisabled(), 'Move up disabled at the top');
+  await page.click('#prop-ai-lane');
+  eq(await t(() => __t.el('Lane_Role').businessObject.get('auto:aiLane')), undefined, 'unmarked from the panel');
+  await page.click('#lane-down');
+  eq((await t(() => __t.lanes('Participant_1'))).canvas, ['Lane_AI', 'Lane_Role'], 'moved from the panel');
+  check(await page.locator('#lane-down').isDisabled(), 'panel follows the move');
+  await t(() => __t.select('Participant_1'));
+  await page.click('#pool-add-lane');
+  eq((await t(() => __t.lanes('Participant_1'))).canvas.length, 3, 'Add lane from the pool');
+});
+
+test('Change type… opens the standard replace menu', async ({ page, t }) => {
+  await t(() => { __t.addTask('T1', 'Lane_Role'); __t.select('T1'); });
+  await page.click('#change-type');
+  await page.locator('.djs-popup [data-id="replace-with-user-task"]').waitFor();
+  await page.click('.djs-popup [data-id="replace-with-user-task"]');
+  eq(await t(() => __t.count('bpmn:UserTask')), 1, 'replaced');
 });
 
 // ---------- run ----------

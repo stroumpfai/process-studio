@@ -180,6 +180,34 @@ undo, notes, copy/paste, reopen, invalid levels, PNG without tool-only graphics)
 - ☐ Keyboard only: Tab reaches the scale, *Clear level*, *Show as annotation* and the notes
   field; Space/Enter sets a level.
 
+---
+
+## G3: lanes and palette
+
+Automated part: `npm run verify` also checks the AI lane switch (attribute and both colour
+formats), lane moves with undo, nested lanes, the palette entries and *Change type…*.
+
+### 9. Lanes
+
+- ☐ Select the *Role* lane: the context pad has **AI**, **↓** (no ↑ at the top) and ¶. Click
+  **AI**: the lane turns violet with the AI tag, and steps in it without a level show `L?`.
+  Ctrl+Z undoes it in one step.
+- ☐ The side panel of a lane has the *AI lane* switch and *Move up* / *Move down*; the button
+  at the end is disabled.
+- ☐ Build a process of 4 lanes (pool → *Add lane*) with about 15 steps, connections between
+  lanes and a few annotations. Move lanes up and down several times: every step, annotation
+  and connection stays in its lane; Ctrl+Z puts everything back.
+- ☐ Save, reopen: the lane order is kept.
+- ☐ Open the file in Camunda Modeler: the AI lane is tinted violet there too.
+
+### 10. Palette
+
+- ☐ The palette has: hand, lasso, space, connect; start, intermediate, timer, message and end
+  events; exclusive and parallel gateways; task, sub-process, pool; text annotation. No data
+  object, data store or group.
+- ☐ Select a task: *Change type…* in the side panel (and the wrench in the context pad) turns
+  it into a user task, service task and so on.
+
 ### What to report
 
 - Browser and version (from *About* in the browser menu), Windows version.

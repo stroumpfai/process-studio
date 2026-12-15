@@ -522,14 +522,22 @@ Command `lane.move` with `{ lane, direction: 'up' | 'down' }`, available for a l
 sibling in that direction (same parent lane set):
 
 1. Let A be the upper and B the lower of the two adjacent sibling lanes, with heights hA, hB.
-2. Collect the flow nodes in each lane (from `flowNodeRef`, including those of nested lanes),
-   plus their generated annotations and other artifacts positioned within the lane's bounds.
-3. Move B's contents up by hA and A's contents down by hB (`modeling.moveElements`).
-   Connections between the two lanes are re-laid out by bpmn-js.
-4. Swap the lanes' bounds: B gets `y = A.y`, A gets `y = A.y + hB`, both keep their
-   heights (the low-level `execute`/`revert` of the handler updates `shape.y` and DI bounds and
-   fires `element.changed`).
-5. Swap their order in the parent `laneSet.lanes` array, so the XML order matches the picture.
+2. Collect, before anything moves, the flow nodes in each lane (from `flowNodeRef`,
+   including those of nested lanes), their generated annotations wherever they are, and other
+   shapes whose centre is within the lane's bounds. Text annotations of a collaboration belong
+   to its root, not to the pool, so both are searched.
+3. Swap the lanes' bounds: B gets `y = A.y`, A gets `y = A.y + hB`, both keep their
+   heights; nested lanes move with their lane (the low-level `execute`/`revert` of the handler
+   updates `shape.y` and DI bounds and returns the lanes as changed).
+4. Swap their order in the parent `laneSet.lanes` array, so the XML order matches the picture.
+5. In `postExecute`, move B's contents up by hA and A's contents down by hB
+   (`modeling.moveElements` with the hint `autoResize: false`, so a step taller than its lane
+   doesn't grow the pool mid-way). Connections between the two lanes are re-laid out by
+   bpmn-js, and its lane-reference behaviour recomputes `flowNodeRef` from the new positions,
+   which matches the lanes already swapped in step 3.
+
+Built and tested in phase 3 (2026-12-15): 4 lanes of different heights with steps,
+connections and annotations, nested lanes, undo/redo, save and reopen.
 
 Exposed as "Move lane up / down" in the lane's context pad and as two buttons in the side
 panel. Drag-and-drop reordering is not in the MVP.
@@ -626,7 +634,7 @@ source. Read-only; it's the reference while setting levels.
 | expanded sub-process, participant (pool) | **text annotation** |
 | — | (removed: data object, data store, group) |
 
-About 13 entries. The **replace menu** is left as standard (decision in the source document:
+15 entries. The **replace menu** is left as standard (decision in the source document:
 users change the task type through it).
 
 ### 8.7 Context pad

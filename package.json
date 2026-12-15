@@ -1,6 +1,6 @@
 {
   "name": "process-studio",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Document business processes in BPMN and show how much of each step is automated by AI. One HTML file, runs offline.",
   "private": true,
   "type": "module",
