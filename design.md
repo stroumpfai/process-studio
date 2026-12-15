@@ -152,8 +152,12 @@ is not affected.
 About dialog and in the `exporterVersion` attribute of every saved file. The output file name
 stays `process-studio.html` so links and pinned tabs keep working.
 
-**Licences.** The About dialog lists bpmn-js, diagram-js and other bundled packages with their
-licences; the build generates the list from `node_modules`.
+**Licences.** The About dialog lists every third-party package bundled into the file, with its
+version, licence name and licence text (LICENSE plus any NOTICE file). The build makes the list
+from the modules it actually read (`scripts/licences.mjs`, called from `vite.config.js` after
+minification, which replaces a placeholder in the code), so it can't drift from what ships. The
+build check fails if the list is missing or lacks bpmn-js; the release package adds the same
+list as `third-party-licences.txt`.
 
 ## 5. File format
 
@@ -624,6 +628,8 @@ source. Read-only; it's the reference while setting levels.
   version, build date, browser, window size, file mode, how the page was opened, diagram
   counts, unsaved changes, the last five unexpected errors of the session. No file name and
   nothing of the process: names and notes may be confidential.
+- **About Process Studio** shows the version and build date, the offline promise, and the
+  bundled packages with their licences (§4), each opening to its text in a scrolling list.
 - **Fit on open:** a new or opened diagram is shown whole, at 100 % at most, clear of the
   palette on the left (`src/ui/fit.js`; bpmn-js's own fit puts wide diagrams under it).
 
@@ -898,7 +904,7 @@ From the source document, with what the design needs from each answer:
 
 | Question | Impact on the design |
 |----------|----------------------|
-| Which Visio edition, is the BPMN add-in allowed? | None on the code; affects what we promise in the user guide |
+| Which Visio edition, is the BPMN add-in allowed? | None on the code; affects what we promise in the user guide. Until answered, the guide promises only the PNG (*Insert → Pictures*), which works in every edition, and says Visio does not open `.bpmn` files without an add-in |
 | Where do the tool and the process folder live? | Users must open the HTML from a **local or synced folder**, not from the SharePoint web view (which downloads it instead). File handling no longer depends on the answer (§12) |
 
 Decided on 2026-12-14 (decisions 26–29): the namespace URI, levels on gateways, levels in AI

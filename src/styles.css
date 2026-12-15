@@ -374,3 +374,27 @@ button { font: inherit; color: inherit; }
   font: inherit;
 }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.about-heading { margin: 14px 0 6px; font-size: 14px; }
+.licence-list {
+  max-height: min(240px, 40vh);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.licence { border-bottom: 1px solid var(--border); }
+.licence:last-child { border-bottom: 0; }
+.licence summary { padding: 5px 9px; cursor: pointer; }
+.licence summary:hover { background: var(--bg-soft); }
+.licence-name { font-weight: 600; }
+.licence pre {
+  margin: 0;
+  padding: 6px 9px 9px;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}

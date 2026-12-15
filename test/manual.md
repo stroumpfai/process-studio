@@ -1,11 +1,12 @@
-# Manual tests: gates G0, G1 and G4
+# Manual tests: gates G0 to G4 and G6
 
 Two files to take to a standard corporate laptop:
 
 | File | Gate | What it tests |
 |------|------|---------------|
 | `poc/fs-access-poc.html` | G0 | Whether the browser policy lets a page opened from disk work with a folder |
-| `dist/process-studio.html` | G1, G4 | The app: offline, single file, open, save, export (single-file mode) |
+| `dist/process-studio.html` | G1–G4 | The app: offline, single file, open, save, export (single-file mode), levels, notes, lanes |
+| `release/process-studio-<version>/` | G6 | The release package: the same checks again on the release build, plus the package itself |
 
 Neither file needs installing or a network. Copy them by any means you would use for a
 document (e-mail to yourself, OneDrive, USB stick). If a mail filter blocks `.html`, zip them.
@@ -139,7 +140,8 @@ in both modes.
   logo is visible at the bottom right of the canvas and nothing overlaps it.
 - ☐ Close the side panel with × and reload: it stays closed. *Panel* opens it again.
 - ☐ *Levels* tab: the ten levels with their band colours. Status bar: the five bands.
-- ☐ **⋯ → About**: version and bpmn-js licence notice.
+- ☐ **⋯ → About**: the version, and the open-source packages with their licences; bpmn-js
+  shows *bpmn.io License* and opens to its text.
 
 ---
 
@@ -207,6 +209,35 @@ formats), lane moves with undo, nested lanes, the palette entries and *Change ty
   object, data store or group.
 - ☐ Select a task: *Change type…* in the side panel (and the wrench in the context pad) turns
   it into a user task, service task and so on.
+
+## G6: release 1.0
+
+On the release build, from the copy in the agreed location (not from `dist/`), once in Edge
+and once in Chrome.
+
+### 11. Full rerun
+
+- ☐ Sections 1–10 above, in Edge.
+- ☐ Sections 1–10 above, in Chrome.
+
+### 12. Release package
+
+- ☐ The folder holds `process-studio.html`, `quick-guide.html`, `quick-guide.pdf`,
+  `example-invoice-approval.bpmn`, `third-party-licences.txt` and `SHA256SUMS.txt`.
+- ☐ The checksums match: in PowerShell, `Get-FileHash process-studio.html` gives the value in
+  `SHA256SUMS.txt` (case does not matter). Same for the guide.
+- ☐ **⋯ → About** shows `1.0.0`, with no `-rc`. The guide's header says *Version 1.0.0*,
+  without *pilot*, and its *Help* box names the real place for problems.
+- ☐ The guide's *Start it* names the place where you found the tool.
+- ☐ The guide PDF prints on one A4 page.
+- ☐ Open `example-invoice-approval.bpmn` from the package: three lanes, levels 8, 7, 3, 5, 9.
+
+### 13. Visio
+
+- ☐ Export PNG of the example; in Visio, *Insert → Pictures*: the picture is sharp at 100 %.
+- ☐ If the company allows a BPMN add-in for Visio: open the example's `.bpmn` with it and
+  note what survives (lanes, names, levels as annotations, colours). Only then extend what
+  the guide promises.
 
 ### What to report
 

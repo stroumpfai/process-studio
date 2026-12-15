@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { readFileSync, renameSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { collectLicences } from './scripts/licences.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const bpmnJs = JSON.parse(readFileSync(new URL('./node_modules/bpmn-js/package.json', import.meta.url), 'utf8'));
@@ -50,6 +51,33 @@ function dropLegacyFontPlugin() {
   };
 }
 
+// The About dialog lists the bundled packages with their licences (design.md §4). The list is
+// only known once the build has read every module, so the code holds a placeholder that is
+// replaced here, after minification.
+const LICENCES_TOKEN = '__PS_LICENCES__';
+
+function licencesPlugin() {
+  return {
+    name: 'process-studio-licences',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const list = collectLicences([...this.getModuleIds()]);
+      if (!list.some((l) => l.name === 'bpmn-js')) this.error('Licences: bpmn-js not found among the bundled modules');
+      const literal = JSON.stringify(JSON.stringify(list));
+      const token = new RegExp(`(["'\`])${LICENCES_TOKEN}\\1`, 'g');
+      let found = 0;
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue;
+        chunk.code = chunk.code.replace(token, () => {
+          found += 1;
+          return literal;
+        });
+      }
+      if (found !== 1) this.error(`Licences: expected the placeholder once in the bundle, found it ${found} times`);
+    }
+  };
+}
+
 function renamePlugin() {
   return {
     name: 'process-studio-rename',
@@ -61,13 +89,15 @@ function renamePlugin() {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BPMN_JS_VERSION__: JSON.stringify(bpmnJs.version),
-    __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10))
+    __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
+    // A JSON string; the dev server has no list.
+    __LICENCES__: JSON.stringify(command === 'build' ? LICENCES_TOKEN : '[]')
   },
-  plugins: [dropLegacyFontPlugin(), cspPlugin(), viteSingleFile(), renamePlugin()],
+  plugins: [dropLegacyFontPlugin(), cspPlugin(), licencesPlugin(), viteSingleFile(), renamePlugin()],
   build: {
     outDir: OUT_DIR,
     emptyOutDir: true,
@@ -80,4 +110,4 @@ export default defineConfig({
     include: ['test/unit/**/*.test.js'],
     environment: 'node'
   }
-});
+}));

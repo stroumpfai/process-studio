@@ -563,7 +563,7 @@ test('Change type… opens the standard replace menu', async ({ page, t }) => {
 // ---------- pilot (phase 5) ----------
 
 test('the pilot example opens with its lanes, levels, annotations and notes; panel shows its file name', async ({ page, t }) => {
-  const xml = readFileSync(new URL('../pilot/example-invoice-approval.bpmn', import.meta.url));
+  const xml = readFileSync(new URL('../docs/example-invoice-approval.bpmn', import.meta.url));
   await page.click('#file-menu-button');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#file-menu [data-action="open"]')]);
   await chooser.setFiles({ name: 'example-invoice-approval.bpmn', mimeType: 'application/xml', buffer: xml });
@@ -594,6 +594,50 @@ test('Report a problem: details without file name or content, copied', async ({ 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   await page.click('#dialog-buttons .primary');
   await page.locator('.notice', { hasText: 'Details copied' }).or(page.locator('.notice', { hasText: 'did not allow copying' })).first().waitFor();
+});
+
+// ---------- release (phase 6) ----------
+
+test('About lists the bundled packages with their licences', async ({ page, t }) => {
+  const list = await t(() => window.__processStudio.licences);
+  check(list.length >= 10, `${list.length} packages`);
+  const byName = Object.fromEntries(list.map((l) => [l.name, l]));
+  eq(byName['bpmn-js']?.licence, 'bpmn.io License', 'bpmn-js licence');
+  eq(byName['diagram-js']?.licence, 'MIT', 'diagram-js licence');
+  check(list.every((l) => l.version && l.licence && l.text.length > 100), 'every package has version, licence and text');
+
+  await page.click('#more-menu-button');
+  await page.click('#more-menu [data-action="about"]');
+  eq(await page.locator('#about-version').textContent(), await t(() => window.__processStudio.version), 'version shown');
+  eq(await page.locator('.licence').count(), list.length, 'one row per package');
+  const bpmnJs = page.locator('.licence', { hasText: 'bpmn-js' }).filter({ hasText: 'bpmn.io License' });
+  await bpmnJs.locator('summary').click();
+  await bpmnJs.locator('pre', { hasText: 'Camunda Services GmbH' }).waitFor();
+  // The dialog stays within the window, the list scrolls.
+  const fits = await t(() => document.getElementById('dialog').getBoundingClientRect().bottom <= window.innerHeight);
+  check(fits, 'dialog fits the window');
+  await page.click('#dialog-buttons .primary');
+});
+
+test('the bpmn.io watermark is visible and nothing covers it, with the side panel open or closed', async ({ page, t }) => {
+  for (const open of [true, false]) {
+    await t((o) => window.__processStudio.panel.setOpen(o), open);
+    const state = await t(() => {
+      const mark = document.querySelector('.bjs-powered-by');
+      if (!mark) return { found: false };
+      const r = mark.getBoundingClientRect();
+      const canvas = document.querySelector('.djs-container').getBoundingClientRect();
+      const style = getComputedStyle(mark);
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return {
+        found: true,
+        shown: r.width > 10 && r.height > 10 && style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0.5,
+        inside: r.right <= canvas.right + 1 && r.bottom <= canvas.bottom + 1 && r.left >= canvas.left && r.top >= canvas.top,
+        uncovered: !!hit && mark.contains(hit)
+      };
+    });
+    eq(state, { found: true, shown: true, inside: true, uncovered: true }, `watermark with the panel ${open ? 'open' : 'closed'}`);
+  }
 });
 
 // ---------- run ----------

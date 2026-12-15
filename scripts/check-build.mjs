@@ -36,6 +36,10 @@ else if (html.indexOf(csp[0]) > html.search(/<script/i)) fail('The CSP meta tag 
 // The bpmn.io watermark must stay (bpmn.io license).
 if (!html.includes('bjs-powered-by')) fail('The bpmn.io watermark code is missing');
 
+// The licence list for the About dialog (design.md §4) is filled in.
+if (html.includes('__PS_LICENCES__')) fail('The licence list placeholder was not replaced');
+if (!html.includes('\\"name\\":\\"bpmn-js\\"') || !html.includes('bpmn.io License')) fail('The licence list misses bpmn-js and its licence');
+
 // Leftovers from the dev setup.
 if (html.includes('/src/main.js')) fail('The build still references /src/main.js');
 if (html.includes('<!-- CSP -->')) fail('The CSP placeholder was not replaced');
@@ -48,4 +52,4 @@ if (failures.length) {
   for (const f of failures) console.error('  - ' + f);
   process.exit(1);
 }
-console.log(`check-build: dist/${NAME} OK (${mb} MB, single file, CSP set, no external resources)`);
+console.log(`check-build: dist/${NAME} OK (${mb} MB, single file, CSP set, no external resources, licences listed)`);

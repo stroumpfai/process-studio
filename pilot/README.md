@@ -6,9 +6,9 @@ at least one real process.
 
 | File | What it is |
 |------|------------|
-| `guide.html` | The one-page guide for pilot users; the release fills in its placeholders |
-| `pilot.config.json` | Where the tool lives and where feedback goes: **fill in before the release** |
-| `example-invoice-approval.bpmn` | A finished example to start from (`npm run example` rebuilds it) |
+| [`../docs/quick-guide.html`](../docs/quick-guide.html) | The one-page guide; the release fills in its placeholders and keeps the pilot box for `rc` versions |
+| [`../release.config.json`](../release.config.json) | Where the tool lives and where feedback goes: **fill in before the release** |
+| [`../docs/example-invoice-approval.bpmn`](../docs/example-invoice-approval.bpmn) | A finished example to start from (`npm run example` rebuilds it) |
 | `feedback-log.csv` | The one place where all feedback goes; opens in Excel |
 
 ## Before the pilot
@@ -16,13 +16,13 @@ at least one real process.
 1. ☐ Gates G1–G4 passed on a corporate laptop ([test/manual.md](../test/manual.md)).
 2. ☐ Decide where the tool lives (open question in process-studio.md) and where feedback
    goes (a Teams channel works well: people see each other's questions). Write both in
-   `pilot.config.json`.
+   `release.config.json`.
 3. ☐ Pick 3–5 pilot users with a real process to model in the next two weeks; at least one
    should share a file with another pilot user (use case 6).
 4. ☐ `npm run release`: runs every automated test, then writes
-   `release/process-studio-<version>/` with the tool, the guide (HTML and PDF), the example
-   and `SHA256SUMS.txt`. It warns if `pilot.config.json` is not filled in.
-5. ☐ Copy the four files to the agreed location. Open the tool from there once, on a
+   `release/process-studio-<version>/` with the tool, the guide (HTML and PDF), the example,
+   the licence list and `SHA256SUMS.txt`. It warns if `release.config.json` is not filled in.
+5. ☐ Copy the files to the agreed location. Open the tool from there once, on a
    corporate laptop, and check *⋯ → About* shows the release candidate version.
 
 ## Schedule
@@ -72,7 +72,7 @@ mode, diagram size, recent errors; no file names or process content).
 A question that several people ask is a defect of the wording or the guide.
 
 **Fixing during the pilot:** blockers and criticals are fixed in the candidate as they come
-in. Set `version` in `package.json` to the next `1.0.0-rc.N`, run `npm run release`, replace
+in. Set the next version with `npm version 1.0.0-rc.N --no-git-tag-version`, run `npm run release`, replace
 the files in the agreed location and tell the pilot users; they close and reopen the tool.
 Note `fixed in rc.N` in the log.
 
@@ -85,6 +85,23 @@ Note `fixed in rc.N` in the log.
 5. Where did the PNG end up, and did it read well there?
 6. What did you look for and not find?
 7. Would you use it for your next process? What would stop you?
+
+## After the pilot: release 1.0 (phase 6, gate G6)
+
+1. ☐ G5 passed: every row of the log has a decision.
+2. ☐ Every *fix before 1.0* row is fixed and released as an `rc` that the pilot users
+   confirmed.
+3. ☐ Decide what the guide promises for Visio (process-studio.md, open question). Today it
+   promises the PNG only, which works in every edition. If a BPMN add-in is allowed, test it
+   first (test/manual.md, section 13).
+4. ☐ `release.config.json` holds the final location and the place for problems (no longer a
+   pilot contact). A `1.0.0` release stops if either still says TODO.
+5. ☐ `npm version 1.0.0 --no-git-tag-version`, then `npm run release`. The guide switches to
+   its release edition by itself: no *pilot* in the header, a *Help* box instead of the pilot
+   box.
+6. ☐ Copy the files from `release/process-studio-1.0.0/` to the agreed location, replacing the
+   candidate. Then the manual checklist's G6 part on that copy, in Edge and Chrome.
+7. ☐ Commit, tag `v1.0.0`, and tell the users; *later* rows become the backlog.
 
 ## Gate G5 evidence
 

@@ -1,4 +1,4 @@
-// Builds pilot/example-invoice-approval.bpmn with the built app, so the file is exactly what
+// Builds docs/example-invoice-approval.bpmn with the built app, so the file is exactly what
 // the tool writes. Run after a build: node scripts/make-example.mjs
 
 import { chromium } from 'playwright-core';
@@ -7,8 +7,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const app = pathToFileURL(fileURLToPath(new URL('dist/process-studio.html', root))).href;
-const out = fileURLToPath(new URL('pilot/example-invoice-approval.bpmn', root));
-mkdirSync(fileURLToPath(new URL('pilot/', root)), { recursive: true });
+const out = fileURLToPath(new URL('docs/example-invoice-approval.bpmn', root));
+mkdirSync(fileURLToPath(new URL('docs/', root)), { recursive: true });
 
 const browser = await chromium.launch({ channel: process.env.PS_BROWSER || 'msedge' });
 try {
@@ -82,7 +82,7 @@ try {
     automation.setLevel([approve], 5);
     automation.setLevel([book], 9);
 
-    notes.setNotes(pool, 'Example for the pilot: supplier invoices from receipt to booking.\nOwner: Finance operations. Volume: about 1,200 invoices a month.');
+    notes.setNotes(pool, 'Example process: supplier invoices from receipt to booking.\nOwner: Finance operations. Volume: about 1,200 invoices a month.');
     notes.setNotes(extract, 'Reads PDF and e-invoices: supplier, amounts, VAT, order number.\nInvoices it cannot read go to the clerk.');
     notes.setNotes(resolve, 'The AI proposes the likely causes (price, quantity, missing goods receipt); the clerk decides and contacts the supplier.');
     notes.setNotes(approve, 'The AI prepares the approval with the order and the matching result; the team lead approves or rejects. Above 10,000: four-eyes check.');

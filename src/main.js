@@ -218,15 +218,33 @@ const exportAction = action(async () => {
   }
 });
 
+// Filled in by the build (vite.config.js): the bundled packages and their licences.
+const LICENCES = JSON.parse(__LICENCES__);
+
+const escapeHtml = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// Licence files wrap at 80 characters; joined, they read better in the narrow dialog.
+const reflow = (text) => text.replace(/([^\n])\n(?=[^\n\s])/g, '$1 ');
+
 const about = action(async () => {
   const html = document.createElement('div');
+  const licences = LICENCES.length
+    ? `<div class="licence-list">${LICENCES.map((l) => `
+        <details class="licence">
+          <summary><span class="licence-name">${escapeHtml(l.name)}</span> ${escapeHtml(l.version)}
+            <span class="muted">· ${escapeHtml(l.licence)}</span></summary>
+          <pre>${escapeHtml(reflow(l.text || `Licensed under ${l.licence}.`))}</pre>
+        </details>`).join('')}</div>`
+    : '<p class="muted small">The licence list is added when the tool is built.</p>';
   html.innerHTML = `
-    <p><strong>Process Studio</strong> ${VERSION} <span class="muted">(built ${__BUILD_DATE__})</span></p>
+    <p><strong>Process Studio</strong> <span id="about-version">${VERSION}</span> <span class="muted">(built ${__BUILD_DATE__})</span></p>
     <p>Model processes in BPMN 2.0 and mark how much of each step the AI does.</p>
     <p class="muted small">Works offline: this page makes no network requests.
     Files stay on your computer.</p>
-    <p class="muted small">Built with bpmn-js ${__BPMN_JS_VERSION__} © Camunda Services GmbH, under the bpmn.io license.
-    The bpmn.io logo on the canvas must stay visible.</p>`;
+    <h3 class="about-heading">Open-source software</h3>
+    <p class="small">Process Studio is built with these ${LICENCES.length || ''} packages. Click one to read its licence.
+    bpmn-js is © Camunda Services GmbH, under the bpmn.io license: the bpmn.io logo on the canvas must stay visible.</p>
+    ${licences}`;
   await showDialog({ title: 'About Process Studio', html, buttons: [{ label: 'Close', value: true, primary: true }] });
 });
 
@@ -332,5 +350,5 @@ lastEvent = 'Not saved yet';
 updateChrome();
 
 // Hook for the smoke test and manual checks in the console.
-window.__processStudio = { modeler, doc, files, panel, exportSvg: () => exportSvg(modeler), version: VERSION };
+window.__processStudio = { modeler, doc, files, panel, exportSvg: () => exportSvg(modeler), version: VERSION, licences: LICENCES };
 document.documentElement.dataset.ready = 'true';

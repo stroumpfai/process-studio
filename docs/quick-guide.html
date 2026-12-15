@@ -34,7 +34,7 @@
 <div class="page">
   <header>
     <h1>Process Studio – quick guide</h1>
-    <p>Version {{VERSION}} · pilot</p>
+    <p>Version {{VERSION}}<!-- pilot --> · pilot<!-- /pilot --></p>
   </header>
 
   <div class="cols">
@@ -106,6 +106,14 @@
     </section>
 
     <section>
+      <h2>Confluence, Word, slides and Visio</h2>
+      <p><strong>Export PNG</strong> makes a picture of the whole process. Put it in a page, a
+      document or a slide, or in Visio with <em>Insert → Pictures</em>. To change the process,
+      edit the <code>.bpmn</code> file here and export again: the file is the original, the
+      picture a copy. Visio does not open <code>.bpmn</code> files without an add-in.</p>
+    </section>
+
+    <section>
       <h2>Handy keys</h2>
       <p><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo/redo ·
       <kbd>Ctrl</kbd>+<kbd>E</kbd> export PNG · <kbd>Del</kbd> delete ·
@@ -114,6 +122,7 @@
       shows or hides the side panel.</p>
     </section>
 
+    <!-- pilot -->
     <section class="box">
       <h2>During the pilot</h2>
       <ul>
@@ -125,6 +134,19 @@
           {{FEEDBACK}}. Ideas and "I didn't understand…" are just as welcome.</li>
       </ul>
     </section>
+    <!-- /pilot -->
+    <!-- release -->
+    <section class="box">
+      <h2>Help</h2>
+      <ul>
+        <li>To start from an example, open <code>example-invoice-approval.bpmn</code> next to
+          the tool.</li>
+        <li><strong>Something wrong or unclear?</strong> Use <strong>⋯ → Report a problem…</strong>,
+          copy the details and send them with what you did and a screenshot to {{FEEDBACK}}.</li>
+        <li><strong>⋯ → About</strong> shows the version and the open-source licences.</li>
+      </ul>
+    </section>
+    <!-- /release -->
   </div>
 </div>
 </body>
