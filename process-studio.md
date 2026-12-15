@@ -34,7 +34,7 @@ The users are not BPMN experts. The tool must be usable without training.
    decisions and events.
 2. **Add an AI lane.** Add a swimlane marked as an **AI lane** for the steps an AI agent does.
    An AI lane is optional and is shown distinctly: a tinted background and an "AI" tag.
-3. **Set the automation level of a step.** Set a level from 1 to 10 on any step, in an AI lane
+3. **Set the automation level of a step.** Set a level from 1 to 10 on any step (activity), in an AI lane
    or a person's lane (see *Automation levels*). A step with simple automation stays in the
    person's lane and shows its level in a **text annotation**.
 4. **Use pools when needed.** By default the process has a single pool with lanes. Users who
@@ -45,7 +45,7 @@ The users are not BPMN experts. The tool must be usable without training.
    already on that file, to confirm it; later saves go straight into the file.
 6. **Share a process.** Put the `.bpmn` file in a shared folder (Teams/SharePoint/OneDrive) or
    send it. Any other user of the page can open it.
-7. **Export a PNG.** Export the diagram, with its level badges and annotations, as a PNG for
+7. **Export a PNG.** Export the diagram, with its level badges and annotations (not the notes), as a PNG for
    documentation in other tools.
 8. **Open in other tools.** Because the file is standard BPMN 2.0 XML, it can also be opened in
    other BPMN tools (see *Interoperability*).
@@ -78,8 +78,12 @@ Design rules:
 - **The level belongs to a step, not to a lane.** A lane is an actor; who is accountable
   doesn't change because a step is AI-assisted. Any step can therefore have a level, wherever
   it sits.
+- **Levels go on steps only, not on gateways or events.** A gateway only routes on a result
+  that a step produced; the decision work, and so its level, belongs to that step ("Check
+  invoice" before "Approved?").
 - **The AI lane** is for steps an AI agent performs itself. It is a marked lane, not a
-  separate concept.
+  separate concept. Its steps don't have to have a level, but a step there without one shows
+  a dashed `L?` placeholder in the tool (not in the PNG), so the gap is visible.
 - **Badge in the tool, annotation for everyone.** In the tool a step shows a coloured
   badge (`L5`). Optionally the level is also written as a BPMN text annotation linked to the
   step ("Automation L5: AI acts if the human approves"). Unlike the badge, the annotation is
@@ -118,7 +122,8 @@ Design rules:
   API). Save writes back into the same file; the first save after opening confirms the file
   once in the save dialog. Warn about unsaved changes, and before overwriting a file that
   changed since it was opened. Where the dialogs are blocked, saving falls back to downloads.
-- **PNG export** at 2× resolution on a white background.
+- **PNG export** at 2× resolution on a white background, with badges and annotations but
+  without notes.
 - **English UI** only.
 
 ### Later (candidates, not committed)
@@ -128,6 +133,7 @@ Design rules:
   can be dropped back into the tool and edited.
 - Process metadata: owner, version, status (draft/validated), last editor.
 - Autosave of a draft in browser storage.
+- "Export with notes": numbered markers on the steps and the notes texts under the diagram.
 - More UI languages (FR/DE).
 
 ### Out of scope
@@ -143,6 +149,9 @@ Design rules:
 
 ## Decisions
 
+Numbers are shared with [design.md](design.md), which adds the technical decisions from 9
+onward; those that change the scope are repeated here.
+
 | # | Decision | Reason |
 |---|----------|--------|
 | 1 | Embed **bpmn-js** (bpmn.io) inside the single HTML file, with no runtime downloads | Mature editor (undo, snapping, connector routing, lane resizing, copy/paste), and it reads and writes standard BPMN 2.0 XML. Its licence is MIT-style, but the **bpmn.io watermark must stay visible** and must not be covered by other UI elements |
@@ -153,7 +162,11 @@ Design rules:
 | 6 | Levels follow **Parasuraman, Sheridan & Wickens (2000)** | Recognised reference, and fine-grained enough to tell assisted from autonomous |
 | 7 | **Canvas-first layout** (mockup B): file menu in the top bar instead of a folder pane, a side panel with *Properties* and *Levels* tabs that can be closed, legend in the status bar. No automation summary, in the panel or elsewhere | Mockup review: the diagram is the work; the panel is there only when the user wants it |
 | 8 | **Notes are stored as BPMN documentation** (`bpmn:documentation`), not in our own namespace | It's standard BPMN, so other tools show the notes too |
-| 9 | **Single-file mode** instead of folder mode: files are opened and saved through the browser's dialogs, with no folder view | PoC on a corporate laptop: Edge treats a page opened from disk as a third-party context and refuses every permission request, so it can't open a folder or write silently into a file from the open dialog. The open and save dialogs work |
+| 24 | **Single-file mode** instead of folder mode: files are opened and saved through the browser's dialogs, with no folder view | PoC on a corporate laptop: Edge treats a page opened from disk as a third-party context and refuses every permission request, so it can't open a folder or write silently into a file from the open dialog. The open and save dialogs work |
+| 26 | Namespace URI **`urn:process-studio:automation:1.0`** | No company domain needed; unique and stable |
+| 27 | **No levels on gateways** (nor events) | The decision and its level belong to the step before the gateway; one simple rule for non-experts |
+| 28 | A level is **not required** in an AI lane; a missing one shows as `L?` on the step, in the tool only | Drafts are incomplete; the gap shows where the work is, without blocking or a summary |
+| 29 | **No notes in the PNG** | A picture's reader can't hover to read them; the page around the picture carries the explanation |
 
 ## Interoperability
 
@@ -180,7 +193,7 @@ Edge (December 2026; details in [design.md](design.md) §12):
   context"). Edge treats a page opened from disk as third-party and refuses any request for
   extra permission. This is browser behaviour, not a company policy.
 
-Hence **single-file mode** (decision 9 and use case 5). The **fallback**, if even the dialogs
+Hence **single-file mode** (decision 24 and use case 5). The **fallback**, if even the dialogs
 are blocked somewhere, is the classic file picker and saving by download; the PoC showed it
 works too.
 
@@ -189,14 +202,10 @@ Other risks:
 - **Bundle size:** about 1 MB of embedded JavaScript, which is fine for a local file.
 - **Large diagrams:** browsers limit canvas size, so the PNG export must scale down very large
   diagrams.
-- **Format evolution:** the extension namespace carries a version (`…/automation/1.0`), so a
+- **Format evolution:** the extension namespace carries a version (`urn:process-studio:automation:1.0`), so a
   later version of the page can still read older files.
 
 ## Open questions
 
 - Which Visio edition is used, and is the BPMN add-in allowed?
-- Should the AI lane's steps be required to have a level (warning when missing)?
-- Should gateways (decisions) also carry an automation level, or only activities?
-- Should notes appear in the PNG export (for example as numbered footnotes under the
-  diagram), or only the marker?
 - Where will the tool and its shared process folder live (Teams channel, SharePoint library)?

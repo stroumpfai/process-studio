@@ -120,15 +120,17 @@ Work:
 **Goal:** everything that makes this tool different from a plain BPMN editor. Size: L.
 Can run in parallel with phase 3.
 
-Decide **before phase 2 starts** (they change the file format or the rules):
+Decided **before phase 2** (2026-12-14; design.md decisions 26–29):
 
-- the namespace URI under the company's domain (§5.1);
-- whether gateways also get a level;
-- whether steps in an AI lane must have a level;
-- whether notes text goes into the PNG (only the marker is in the MVP).
+- namespace URI `urn:process-studio:automation:1.0` (§5.1);
+- no levels on gateways or events; the side panel points to the deciding step (§6.2);
+- a level is not required in an AI lane; a missing one shows as a dashed `L?` on the step,
+  tool only (§6.3);
+- no notes in the PNG, not even the marker (§6.8, §10).
 
-Work: moddle descriptor (§5.1); levels table and band colours (§6.1); renderer for badges, AI
-tag and notes marker (§6.3, §6.8); `setLevel` and annotation commands, and annotation sync
+Work: moddle descriptor (§5.1); levels table and band colours (§6.1); renderer for badges,
+`L?` placeholder, AI tag and notes marker (§6.3, §6.8); removal of tool-only graphics from the
+PNG (§10); `setLevel` and annotation commands, and annotation sync
 (§6.4, §6.5); level menu on the canvas (§6.6); side panel *Properties* and *Levels* tabs, level
 scale, notes field, status bar legend (§8.2–§8.4); `NotesService` (§6.8); level keys (§8.8).
 
@@ -141,7 +143,8 @@ scale, notes field, status bar legend (§8.2–§8.4); `NotesService` (§6.8); l
   - notes on a step, lane, pool and the process, saved as `bpmn:documentation`; other
     documentation kept; one undo step per notes edit; typed notes not lost on save;
   - copy/paste keeps level and notes.
-- ☐ PNG export shows badges, the AI tag and notes markers.
+- ☐ PNG export shows badges, annotations and the AI tag, and neither notes markers nor `L?`
+  placeholders.
 - ☐ Interoperability: a file saved by the tool opens in Camunda Modeler with the diagram,
   annotations, notes (as documentation) and the AI lane tint, and saving it there keeps our
   levels.
@@ -248,7 +251,7 @@ in the agreed location.
 |----------|-----------|
 | Where the tool and the process folder live | Before G0 |
 | File mode of the MVP | G0: **decided, single-file mode** |
-| Namespace URI; levels on gateways; level required in AI lanes; notes text in the PNG | Before phase 2 |
+| Namespace URI; levels on gateways; level required in AI lanes; notes text in the PNG | Before phase 2: **decided 2026-12-14** |
 | Lane reordering in or out, if the spike fails | Early G3 review |
 | Which Visio edition and add-ins, for what the user guide promises | Before G6 |
 

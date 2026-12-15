@@ -4,7 +4,8 @@ Status: draft for implementation. Date: 2026-12-11, updated after the mockup rev
 2026-12-14, after the File System Access PoC: **single-file mode** (§9, §12).
 Source: [process-studio.md](process-studio.md) (vision, use cases, scope, decisions). This
 document says **how** to build it; it doesn't repeat the why. Decisions 1–8 are in the source
-document; this document adds decisions 9 onward (see *Design decisions*).
+document; this document adds decisions 9 onward (see *Design decisions*). Those that change
+the scope (24, 26–29) are repeated in the source document under the same numbers.
 Screens: [Process Studio mockups](https://claude.ai/artifact/QynFkXFL721FHirzSJZRTh). Layout B
 ("Canvas first") is the chosen one and is a clickable prototype; §8 describes it.
 
@@ -158,16 +159,16 @@ licences; the build generates the list from `node_modules`.
 
 ### 5.1 Namespace and moddle descriptor
 
-Prefix `auto`, namespace URI `https://schemas.example.com/process-studio/automation/1.0`
-(**placeholder**: replace with a URI under a domain the company controls before the first
-release; it never needs to resolve, but it can't change afterwards without a migration).
+Prefix `auto`, namespace URI **`urn:process-studio:automation:1.0`** (decided 2026-12-14). A
+URN needs no domain and never resolves; it only has to be unique and stable. It can't change
+once files with levels exist without a migration. The last segment is the format version.
 
 `src/automation/automation.json`:
 
 ```json
 {
   "name": "ProcessStudioAutomation",
-  "uri": "https://schemas.example.com/process-studio/automation/1.0",
+  "uri": "urn:process-studio:automation:1.0",
   "prefix": "auto",
   "xml": { "tagAlias": "lowerCase" },
   "types": [
@@ -213,7 +214,7 @@ diagram, and it works if another tool deletes the annotation.
     xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
     xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0"
     xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0"
-    xmlns:auto="https://schemas.example.com/process-studio/automation/1.0"
+    xmlns:auto="urn:process-studio:automation:1.0"
     id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn"
     exporter="Process Studio" exporterVersion="1.0.0">
   <bpmn:collaboration id="Collaboration_1">
@@ -286,12 +287,12 @@ Rules:
   (no badge) and reported once in a notice; it is left in the file untouched until the user
   sets a level on that step.
 - **Files from other tools** have no `auto:` attributes. They open normally, with no levels.
-- **Files from a newer version** (a different `auto` namespace, e.g. `…/automation/2.0`): bpmn-js
+- **Files from a newer version** (a different `auto` namespace, e.g. `urn:process-studio:automation:2.0`): bpmn-js
   keeps unknown attributes in `$attrs` and writes them back on save, so no data is lost. The
   page shows a notice: "This file was saved by a newer version of Process Studio. Levels are
   not shown." (Detected by scanning `definitions.$attrs` for an `xmlns:*` whose value starts
-  with our namespace base but isn't `1.0`.)
-- **Additive changes** (e.g. allowing levels on gateways, open question) keep the `1.0`
+  with `urn:process-studio:automation:` but isn't `…:1.0`.)
+- **Additive changes** (e.g. allowing levels on gateways one day) keep the `1.0`
   namespace: a new property or a wider `extends` doesn't break older files or older pages.
   Only a change of meaning requires `2.0` and an import migration.
 
@@ -332,9 +333,11 @@ level scale in the side panel (§8.3).
 ### 6.2 Which elements carry a level
 
 `canHaveLevel(element)` is true for `bpmn:Activity` (all task types, sub-processes, call
-activities). Gateways and events: not in the MVP (open question); answering "yes" for gateways
-means changing `canHaveLevel`, the descriptor's `extends`, and the badge position. Nothing
-else.
+activities) and for nothing else (decided 2026-12-14). **Gateways get no level:** a gateway
+only routes on a result a step already produced, so the decision work, and its level, belong
+to that step ("Check invoice" before "Approved?"). With a gateway selected, the side panel says
+so (§8.3). Events get no level either. Allowing gateways later would mean changing
+`canHaveLevel`, the descriptor's `extends` and the badge position, and stays format `1.0`.
 
 ### 6.3 Badge rendering (`StudioRenderer`)
 
@@ -342,19 +345,26 @@ Badges must be part of the **SVG**, not HTML overlays, because the PNG export st
 `modeler.saveSVG()`, which contains only SVG. Overlays would be lost in the export.
 
 - `StudioRenderer` extends diagram-js `BaseRenderer` with a priority above the default
-  `BpmnRenderer` (e.g. 1500). For activities with a valid level, for AI lanes and for elements
-  with notes (§6.8), `drawShape`
+  `BpmnRenderer` (e.g. 1500). For activities with a valid level, activities in an AI lane
+  without one, AI lanes and elements with notes (§6.8), `drawShape`
   calls `bpmnRenderer.drawShape(parentGfx, element)` and then adds its own elements.
   `getShapePath` delegates to the BPMN renderer, so connections and snapping are unchanged.
 - **Level badge:** a rounded rectangle 30 × 16 px with the text `L5`, centred on the
   activity's top-right corner (x = width − 15, y = 0, with 4 px of overlap outside). The top-left
   holds the task type icon and the bottom centre holds markers, so the top right is free.
+- **Missing level in an AI lane** (decided 2026-12-14): an activity in an AI lane with no
+  level shows a placeholder badge in the same place: dashed grey outline, text `L?`, no fill.
+  It disappears as soon as a level is set. A level is **not required**: saving is never
+  blocked and there is no count or warning elsewhere; the gap shows on the step itself.
+  The placeholder is **tool only**: it is not in the PNG.
 - **AI tag:** a rounded rectangle with the text `AI` at the top of the lane's 30 px header
   strip (the strip that holds the vertical lane name).
 - **All styling is inline** (`fill`, `stroke`, `font-family: Arial, sans-serif`,
   `font-size`, `font-weight`) as SVG attributes, never CSS classes, so that it survives
   `saveSVG()` and the PNG conversion.
 - The badge elements get `pointer-events: none` so they don't steal clicks from the shape.
+- **Tool-only graphics** (the `L?` placeholder and the notes marker, §6.8) carry the attribute
+  `data-ps-export="omit"`. The PNG export removes them from the `saveSVG()` output (§10).
 - Redrawing is automatic: changing `auto:level` through `modeling.updateProperties` fires
   `element.changed`, which redraws the shape.
 
@@ -451,6 +461,10 @@ notesService.processNotesTarget()       // main participant, or the process with
   bottom-right corner of an activity that has notes, and in the bottom of the header strip of
   a lane or pool. The bottom centre of an activity holds the BPMN markers, so the bottom right
   is free. Events and gateways show no marker in the MVP; their notes are in the side panel.
+- **Not in the PNG** (decided 2026-12-14): a reader of a picture can't hover to read a note,
+  so the marker is tool-only (`data-ps-export="omit"`, §6.3) and the PNG has no notes at
+  all. An "Export with notes" option (numbered markers and the texts under the diagram) is a
+  *Later* candidate.
 - **Hover:** the renderer adds an SVG `<title>` with the first 200 characters of the notes to
   the element's graphics, so the browser shows them as a tooltip. A `<title>` is not drawn,
   so it doesn't change the PNG.
@@ -572,7 +586,8 @@ mockups shows the behaviour described here.
 | Activity | Name as heading; type and lane (with the AI tag in an AI lane) and "Change type…" (opens the standard replace menu); **level scale** 1–10 (§6.6); the meaning of the current level in its band tint and "Clear level", or "No level set" (in an AI lane: "Steps in an AI lane usually have one"); "Show as annotation" switch with its default explained, disabled until a level is set; **Notes** |
 | Lane | Name; number of steps in it; "AI lane" switch with a one-line explanation; Move up / Move down (disabled at the ends); a reminder that the level belongs to the step, not the lane; **Notes** |
 | Pool | Name; Add lane; **Notes** |
-| Event, gateway, other | Name; **Notes** |
+| Gateway | Name; a line "Gateways have no level: set it on the step that makes the decision"; **Notes** |
+| Event, other | Name; **Notes** |
 | Several elements | "n elements selected"; if they are all activities, the level scale applies to all (one command) |
 
 The **notes field** is a plain-text area of five lines, resizable, with a placeholder that
@@ -719,8 +734,10 @@ mode and says so in a notice.
 ## 10. PNG export (`export/png.js`)
 
 1. `const { svg } = await modeler.saveSVG()`. The SVG contains the diagram including badges
-   AI tags and notes markers (§6.3, §6.8), cropped to the diagram's bounding box with a margin.
-2. Parse width and height from the SVG's `viewBox`.
+   and AI tags (§6.3), cropped to the diagram's bounding box with a margin.
+2. Remove the tool-only graphics: parse the SVG with `DOMParser`, delete every element with
+   `data-ps-export="omit"` (the `L?` placeholder and the notes markers, §6.3, §6.8), serialize
+   it again. Parse width and height from the SVG's `viewBox`.
 3. Scale: `s = min(2, 16384 / w, 16384 / h, sqrt(100e6 / (w × h)))`. 2× for normal diagrams;
    large ones are scaled down to stay inside the browser's canvas limits (16 384 px per
    side, and a 100-megapixel area cap to keep memory reasonable). If `s < 2`, a notice says
@@ -792,8 +809,9 @@ should look at the Chromium policies `DefaultFileSystemReadGuardSetting`,
 ## 13. Out of scope in this design
 
 Per the source document: collaborative editing, servers, simulation, Firefox/Safari, the
-full BPMN palette. Also not in the MVP design: the legend and the notes text in the PNG (only
-the notes marker is drawn; open question), drag-and-drop lane reordering, a
+full BPMN palette. Also not in the MVP design: the legend and notes in the PNG (an "Export
+with notes" option is a *Later* candidate), levels on gateways and events, drag-and-drop lane
+reordering, a
 folder view or recent files (not possible from `file://`, §12), and the "Later" candidates (SVG export, PNG with embedded source, process metadata,
 autosave, more languages). The design leaves room for them: SVG export is step 1 of §10
 saved directly; metadata fits as further `auto:` attributes on the participant or process.
@@ -806,7 +824,7 @@ side panel nor elsewhere: the mockup review found it not needed.
 | Level | Tool | What |
 |-------|------|------|
 | Unit | Vitest | `levels.js` (bands cover 1–10 exactly once, annotation text), PNG scale function, file-name sanitising, namespace version detection |
-| Browser integration | Vitest browser mode or Karma with headless Chrome (bpmn-js's own setup) | Create a modeler, run commands, assert model and XML: set/change/clear level with and without annotation, undo/redo of each, defaults by lane type, delete step removes annotation, edit annotation text drops `generated`, copy/paste keeps level, AI lane toggle sets attribute and both colour namespaces, lane move up/down (bounds, contents, `laneSet` order, undo), notes set/change/clear on a step, lane, pool and the process target (§5.3), other `documentation` elements kept, a notes edit is one undo step, pending notes flushed before save, copy/paste keeps notes, palette has exactly the expected entries, badges and notes markers present in `saveSVG()` output |
+| Browser integration | Vitest browser mode or Karma with headless Chrome (bpmn-js's own setup) | Create a modeler, run commands, assert model and XML: set/change/clear level with and without annotation, undo/redo of each, defaults by lane type, delete step removes annotation, edit annotation text drops `generated`, copy/paste keeps level, AI lane toggle sets attribute and both colour namespaces, lane move up/down (bounds, contents, `laneSet` order, undo), notes set/change/clear on a step, lane, pool and the process target (§5.3), other `documentation` elements kept, a notes edit is one undo step, pending notes flushed before save, copy/paste keeps notes, palette has exactly the expected entries, badges present in `saveSVG()` output, `L?` placeholder on AI-lane steps without a level only, no level possible on gateways and events, tool-only graphics (placeholder, notes markers) absent from the PNG's SVG |
 | Round trip | Browser tests with fixtures | Open → save without changes → XML is equivalent; fixtures from Camunda Modeler and others open without errors and keep unknown extensions; file with invalid level; file with a future namespace |
 | Build check | Script in CI | Output is one file, has the CSP meta tag, contains no external URLs except the watermark link, size within budget (alert above 1.5 MB) |
 | Manual | Checklist in `test/manual.md` | Single-file mode on the target machines (open, first save confirms the file, later saves direct, conflict question), PNG of a large diagram, file opened in Camunda Modeler shows lanes, tint, annotations and notes (as documentation), side panel closed and reopened (state kept after a reload), watermark visible at every window size with the panel open and closed |
@@ -851,6 +869,10 @@ Decisions 1–8 are in [process-studio.md](process-studio.md#decisions).
 | 23 | Process notes live on the **main pool's participant** (on the process when there is no pool) | One place for them, on the pool that stands for the process; other tools show it as the pool's documentation |
 | 24 | **Single-file mode**: open and save through the browser's dialogs; the first save after opening goes through the save dialog on the same file | PoC (§12): from `file://`, Edge refuses every permission request, so no folder access and no silent write into a file from the open dialog; the access the dialogs grant works |
 | 25 | File handles are **kept for the session only** | Reusing a stored handle needs `requestPermission`, which fails from `file://` |
+| 26 | Namespace URI **`urn:process-studio:automation:1.0`** | Needs no company domain; unique and stable; the last segment carries the format version |
+| 27 | **No levels on gateways** (nor events); a hint in the side panel points to the deciding step | A gateway only routes on a result a step produced; the decision and its level belong to that step. One simple rule; adding gateways later stays format `1.0` |
+| 28 | A level is **not required** in an AI lane; a missing one shows as a dashed `L?` placeholder on the step, in the tool only | Drafts are incomplete, so nothing is blocked; the gap shows where the work is, without a count or summary (decision 7) |
+| 29 | **No notes in the PNG**, not even the marker; "Export with notes" is a *Later* candidate | A picture's reader can't hover; the page around the picture carries the explanation; footnote layout adds work and very tall images |
 
 ## 17. Open questions
 
@@ -859,13 +881,7 @@ From the source document, with what the design needs from each answer:
 | Question | Impact on the design |
 |----------|----------------------|
 | Which Visio edition, is the BPMN add-in allowed? | None on the code; affects what we promise in the user guide |
-| Must AI lane steps have a level? | Today: a hint in the side panel. A "yes" adds a warning count in the status bar; no format change |
-| Levels on gateways too? | Change `canHaveLevel`, the descriptor's `extends` and the badge position (additive, stays `1.0`) |
 | Where do the tool and the process folder live? | Users must open the HTML from a **local or synced folder**, not from the SharePoint web view (which downloads it instead). File handling no longer depends on the answer (§12) |
-| Notes in the PNG export? | Today only the marker is drawn. A "yes" adds numbered markers and a footnote block under the diagram, rendered in the export only |
 
-New, raised by this design:
-
-| Question | Needed by |
-|----------|-----------|
-| Namespace URI under which company domain? (§5.1) | Before the first file is saved in production (milestone 2) |
+Decided on 2026-12-14 (decisions 26–29): the namespace URI, levels on gateways, levels in AI
+lanes, notes in the PNG.
